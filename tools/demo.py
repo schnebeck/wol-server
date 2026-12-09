@@ -460,6 +460,13 @@ class DemoSmtp:
 
 
 app.mailer.smtp = app.mailer.smtp_ssl = DemoSmtp
+# An agent key of an invented workstation with two tokens, as wol-token gets them
+subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "agents@workstation", "-f",
+                os.path.join(RUN, "agent-key")], check=True, timeout=20)
+with open(os.path.join(RUN, "agent-key.pub"), encoding="ascii") as f:
+    agent_key = app.agent_keys.add("workstation", f.read())
+app.agent_keys._create(agent_key["id"], "build-agent", 12 * 3600, "192.168.7.20")
+app.agent_keys._create(agent_key["id"], "photo-index", 4 * 3600, "10.9.9.4")
 app.mailer.configure({"host": "smtp.example.org", "security": "starttls", "user": "wol@example.org",
                       "password": "demo", "recipient": "admin@example.org"})
 

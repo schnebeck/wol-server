@@ -521,6 +521,32 @@ echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl suspend, /usr/bin/systemctl 
             <pre><code id="token-example"></code></pre>
           </div>
         </div>
+        <div class="panel wide" id="agent-panel">
+          <div class="panel-head">
+            <h3>Agent keys</h3>
+          </div>
+          <p class="muted small">An agent or script on another computer proves itself with an SSH key registered here and gets a token for a few hours under a name of its own, e.g. "workstation:build-agent". The token may do what an API token may do. The name tells processes apart; only separate keys separate them for real.</p>
+          <div id="agent-list" class="stack"></div>
+          <form id="agent-form" class="form-grid" novalidate>
+            <label class="field">
+              <span>Name of the key</span>
+              <input name="name" maxlength="40" placeholder="e.g. workstation" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="field span2">
+              <span>Public SSH key</span>
+              <textarea name="key" rows="2" class="mono" placeholder="ssh-ed25519 AAAA… user@host" spellcheck="false"></textarea>
+            </label>
+            <p class="form-error span2" hidden></p>
+            <div class="mail-actions span2">
+              <button class="btn" type="submit">Add key</button>
+            </div>
+          </form>
+          <details class="howto">
+            <summary>Getting a token</summary>
+            <p class="small" data-i18n>Install <code>deploy/wol-token.sh</code> from the repository as <code>wol-token</code> on the agent's computer. It signs with <code>ssh-keygen -Y sign</code> (also through ssh-agent) and prints the token:</p>
+            <pre><code id="agent-example"></code></pre>
+          </details>
+        </div>
         <div class="panel wide" id="mail-panel">
           <div class="panel-head">
             <h3>Mail for notifications</h3>

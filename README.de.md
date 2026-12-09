@@ -855,6 +855,34 @@ im Abstand von 5 Minuten), ein Rechner, der antwortet, obwohl seine Steckdose au
 Standby-Leistung antwortet. `GET /api/status` liefert sie unter `conflicts`, den Zustand jedes Halts unter
 `holds`.
 
+#### Agenten: Tokens für einen SSH-Schlüssel
+
+Ein Agent oder Skript auf einem anderen Rechner kann sich ein Token selbst holen, ohne dass jemand eines kopiert:
+Er weist sich mit einem SSH-Schlüssel aus, der unter *System → Agenten-Schlüssel* eingetragen ist, und bekommt für
+einige Stunden ein Token unter einem eigenen Namen. Das erledigt [deploy/wol-token.sh](deploy/wol-token.sh); auf dem
+Rechner des Agenten als `wol-token` installieren:
+
+```sh
+TOKEN=$(WOL_URL=https://wol.home.arpa WOL_KEY=~/.ssh/id_ed25519 wol-token build-agent)
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -d '{"ttl": 1800}' "https://wol.home.arpa/api/devices/desktop/requests?wait=300"
+```
+
+- `wol-token` holt eine Einmal-Zahl (`POST /api/agent/nonce`), signiert sie zusammen mit seinem Namen und der
+  Gültigkeit mit `ssh-keygen -Y sign -n wol-server` – mit einer `.pub`-Datei als `WOL_KEY` über den ssh-agent – und
+  bekommt das Token (`POST /api/agent/token`). Der WOL-Server prüft die Signatur mit `ssh-keygen -Y find-principals`
+  und `-Y verify` gegen die eingetragenen Schlüssel. Eine Einmal-Zahl gilt einmal, 60 Sekunden lang.
+- Das Token heißt `<Schlüsselname>:<Agentenname>`, z. B. `workstation:build-agent`: im Protokoll, auf der
+  Gerätekarte und als Client einer Anforderung. Den Namen wählt der Agent (a-z, 0-9, `.`, `_`, `-`); er unterscheidet
+  Prozesse, aber jeder mit dem Schlüssel kann jeden Namen nutzen. Wirklich trennen können Agenten nur eigene
+  Schlüssel.
+- Es darf, was ein API-Token darf, und läuft nach `WOL_TTL` Sekunden ab: ohne Angabe 12 Stunden, 5 Minuten bis 24
+  Stunden. Ein neues Token für denselben Schlüssel und Namen ersetzt das alte; ein Schlüssel hat höchstens 20 gültige
+  Tokens.
+- *System → Agenten-Schlüssel* listet die gültigen Tokens jedes Schlüssels mit Ausgabezeit, Adresse und letzter
+  Nutzung; dort lässt sich ein Token widerrufen, und das Entfernen eines Schlüssels beendet alle seine Tokens. Fünf
+  fehlgeschlagene Signaturen von einer Adresse innerhalb von 5 Minuten sperren sie für 5 Minuten.
+- Über das VPN: `WOL_CURL_OPTS="--resolve wol.home.arpa:443:10.9.9.8"` (siehe [Über VPN](#über-vpn)).
+
 #### Über VPN
 
 Die API ist über das VPN erreichbar: Die Allowlist (`auto`) enthält das Netz des Tunnels. Bei HTTPS zeigt der Name
@@ -874,6 +902,8 @@ POST   /api/devices/<id|name>/sleep?when=idle|force=1               DELETE /api/
 GET    /api/devices/<id|name>/requests                              POST /api/devices/<id|name>/requests[?wait=s] {client, ttl}
 PUT    /api/devices/<id|name>/requests/<rid>                        DELETE /api/devices/<id|name>/requests/<rid>[?then=sleep]
 GET    /api/tokens                  POST /api/tokens {name}         DELETE /api/tokens/<id>
+GET    /api/agent-keys              POST /api/agent-keys {name, key}  DELETE /api/agent-keys/<id>
+DELETE /api/agent-tokens/<id>       POST /api/agent/nonce           POST /api/agent/token {nonce, name, ttl, signature}
 GET    /api/schedules               POST /api/schedules             PUT/DELETE /api/schedules/<id>
 GET    /api/events                  DELETE /api/events
 GET    /api/info                    POST /api/password {current, new}

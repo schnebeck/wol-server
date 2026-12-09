@@ -37,6 +37,7 @@ from .hold import DeviceHolds
 from .mailer import MailError, Mailer
 from .ontime import OnTimeWatch
 from .watchdog import HangWatch
+from .agentkeys import AgentKeyError, AgentKeys
 from .auth import ApiTokens, Auth, LoginLimiter
 from .scheduler import Scheduler, next_run
 from .status import StatusMonitor, check_host
@@ -179,6 +180,8 @@ class App:
         self.store = Store(os.path.join(data_dir, "data.json"))
         self.auth = Auth(data_dir, config["session_days"])
         self.tokens = ApiTokens(data_dir)
+        self.agent_keys = AgentKeys(data_dir)
+        self.agent_limiter = LoginLimiter()
         self.limiter = LoginLimiter()
         self.access = AccessList(config["allowed_networks"])
         self.tls = TlsState(config["tls_dir"])
@@ -234,6 +237,13 @@ class App:
             R("PUT", r"/api/devices/(?P<item_id>\w+)/plug", self.api_device_plug),
             R("GET", r"/api/status", self.api_status, token=True),
             R("GET", r"/api/tokens", self.api_tokens),
+            # Agents: a short-lived token for a signature with a registered SSH key
+            R("POST", r"/api/agent/nonce", self.api_agent_nonce, auth=False),
+            R("POST", r"/api/agent/token", self.api_agent_token, auth=False),
+            R("GET", r"/api/agent-keys", self.api_agent_keys),
+            R("POST", r"/api/agent-keys", self.api_agent_key_add),
+            R("DELETE", r"/api/agent-keys/(?P<key_id>[\w-]+)", self.api_agent_key_remove),
+            R("DELETE", r"/api/agent-tokens/(?P<token_id>[\w-]+)", self.api_agent_token_revoke),
             R("POST", r"/api/tokens", self.api_token_create),
             R("DELETE", r"/api/tokens/(?P<token_id>[\w-]+)", self.api_token_delete),
             R("GET", r"/api/schedules", self.api_schedules),
@@ -850,6 +860,56 @@ class App:
         device = self._device_by_ref(item_id)
         if not self.requests.cancel_sleep(device["id"], self._source(req)):
             raise ApiError(404, "No sleep request for this device")
+        return 200, {"ok": True}
+
+    # -- agent keys: tokens for a signature (agents), keys managed in the GUI --
+
+    def api_agent_nonce(self, req):
+        try:
+            nonce, seconds = self.agent_keys.nonce()
+        except AgentKeyError as e:
+            raise ApiError(e.status, str(e)) from None
+        return 200, {"nonce": nonce, "expires_in": seconds}
+
+    def api_agent_token(self, req):
+        if self.agent_limiter.blocked(req.client):
+            raise ApiError(429, "Too many failed attempts - wait 5 minutes")
+        try:
+            res = self.agent_keys.issue(req.body, req.client)
+        except AgentKeyError as e:
+            if e.status == 401:
+                self.agent_limiter.fail(req.client)
+                log.warning("Agent token refused for %s: %s", req.client, e)
+            raise ApiError(e.status, str(e)) from None
+        minutes = (res["expires"] - int(time.time()) + 30) // 60
+        message = "Token issued to %s for %s, valid for %d min" % (req.client, res["name"], minutes)
+        log.info(message)
+        self.store.add_event(device=res["name"], action="token", source="agent key", ok=True, message=message)
+        return 200, res
+
+    def api_agent_keys(self, req):
+        return 200, {"keys": self.agent_keys.list()}
+
+    def api_agent_key_add(self, req):
+        if req.token:
+            raise ApiError(403, "API tokens cannot manage agent keys")
+        try:
+            entry = self.agent_keys.add(req.body.get("name"), req.body.get("key"))
+        except AgentKeyError as e:
+            raise ApiError(e.status, str(e)) from None
+        log.info("Agent key %s (%s) added by %s", entry["name"], entry["fingerprint"], req.client)
+        return 201, entry
+
+    def api_agent_key_remove(self, req, key_id):
+        if not self.agent_keys.remove(key_id):
+            raise ApiError(404, "Agent key not found")
+        log.info("Agent key %s removed by %s", key_id, req.client)
+        return 200, {"ok": True}
+
+    def api_agent_token_revoke(self, req, token_id):
+        if not self.agent_keys.revoke(token_id):
+            raise ApiError(404, "Token not found")
+        log.info("Agent token %s revoked by %s", token_id, req.client)
         return 200, {"ok": True}
 
     # -- API tokens (managed in the GUI with a session, used by scripts) --
@@ -1523,7 +1583,8 @@ class Handler(BaseHTTPRequestHandler):
             bearer = self.headers.get("Authorization", "")
             if bearer.lower().startswith("bearer "):
                 # Scripts: the browser never sends this header by itself, so no CSRF header is needed
-                token = self.app.tokens.verify(bearer[7:].strip())
+                value = bearer[7:].strip()
+                token = self.app.tokens.verify(value) or self.app.agent_keys.verify(value)
                 if token is None:
                     raise ApiError(401, "Invalid API token")
                 if not token_ok:

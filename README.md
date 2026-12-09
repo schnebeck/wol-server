@@ -827,6 +827,31 @@ after the request; with the hold switched on it is woken again, up to three time
 that answers although its plug is off, and one that answers at standby power. `GET /api/status` reports them
 under `conflicts`, and the state of each hold under `holds`.
 
+#### Agents: tokens for an SSH key
+
+An agent or script on another computer can get a token by itself, without a person copying one: it proves itself
+with an SSH key that is registered under *System → Agent keys*, and gets a token for a few hours under a name of
+its own. [deploy/wol-token.sh](deploy/wol-token.sh) does this; install it as `wol-token` on the agent's computer:
+
+```sh
+TOKEN=$(WOL_URL=https://wol.home.arpa WOL_KEY=~/.ssh/id_ed25519 wol-token build-agent)
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -d '{"ttl": 1800}' "https://wol.home.arpa/api/devices/desktop/requests?wait=300"
+```
+
+- `wol-token` asks for a nonce (`POST /api/agent/nonce`), signs the nonce, its name and the validity with
+  `ssh-keygen -Y sign -n wol-server` - with a `.pub` file as `WOL_KEY` through ssh-agent - and gets the token
+  (`POST /api/agent/token`). The WOL-Server checks the signature with `ssh-keygen -Y find-principals` and `-Y verify`
+  against the registered keys. A nonce is valid once, for 60 seconds.
+- The token is named `<key name>:<agent name>`, e.g. `workstation:build-agent`: in the log, on the device card and
+  as the client of a request. The agent chooses the name (a-z, 0-9, `.`, `_`, `-`); it tells processes apart, but
+  everyone with the key can use any name. Only separate keys separate agents for real.
+- It may do what an API token may do, and expires after `WOL_TTL` seconds: 12 hours unless set, 5 minutes to 24
+  hours. A new token for the same key and name replaces the old one; a key has at most 20 valid tokens.
+- *System → Agent keys* lists the valid tokens of each key with issue time, address and last use; a token can be
+  revoked there, and removing a key ends all of its tokens. Five failed signatures from one address within 5 minutes
+  block it for 5 minutes.
+- Over the VPN: `WOL_CURL_OPTS="--resolve wol.home.arpa:443:10.9.9.8"` (see [Over the VPN](#over-the-vpn)).
+
 #### Over the VPN
 
 The API is reachable over the VPN: the allowlist (`auto`) contains the network of the tunnel. With HTTPS, the
@@ -846,6 +871,8 @@ POST   /api/devices/<id|name>/sleep?when=idle|force=1               DELETE /api/
 GET    /api/devices/<id|name>/requests                              POST /api/devices/<id|name>/requests[?wait=s] {client, ttl}
 PUT    /api/devices/<id|name>/requests/<rid>                        DELETE /api/devices/<id|name>/requests/<rid>[?then=sleep]
 GET    /api/tokens                  POST /api/tokens {name}         DELETE /api/tokens/<id>
+GET    /api/agent-keys              POST /api/agent-keys {name, key}  DELETE /api/agent-keys/<id>
+DELETE /api/agent-tokens/<id>       POST /api/agent/nonce           POST /api/agent/token {nonce, name, ttl, signature}
 GET    /api/schedules               POST /api/schedules             PUT/DELETE /api/schedules/<id>
 GET    /api/events                  DELETE /api/events
 GET    /api/info                    POST /api/password {current, new}

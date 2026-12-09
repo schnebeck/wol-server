@@ -5,6 +5,11 @@ What changed in which version. The version is also shown in the GUI (*System →
 
 ## Unreleased
 
+- **Agents get their token by themselves:** an SSH key registered under *System → Agent keys* is enough. The
+  client `deploy/wol-token.sh` (`wol-token NAME`) signs a nonce, its name and the validity with `ssh-keygen -Y sign`,
+  also through ssh-agent, and prints a token named `<key>:<name>` that may do what an API token may do and expires
+  after 12 hours (5 minutes to 24 hours). The WOL-Server checks with `ssh-keygen -Y verify`. The same name replaces
+  its old token, at most 20 per key; the GUI lists them and revokes single tokens or a whole key.
 - **Mail when a device stays on too long:** a limit per device (*Notify → Mail when on for longer than*, in hours)
   and the WOL-Server pings the device once a minute. Once it has answered for that long without a break - three
   missed checks in a row end the time - the card shows it, the log notes it and a mail goes out, once per time on.

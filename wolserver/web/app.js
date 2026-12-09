@@ -23,7 +23,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => t(d));
-const ACTIONS = { wake: t("Wake"), sleep: t("Put to sleep"), net: t("Change"), power_on: t("Power on"), power_off: t("Power off"), power_cycle: t("Power cycle"), alert: t("Warning"), secure: t("Secured"), request: t("Request"), mail: t("Mail") };
+const ACTIONS = { wake: t("Wake"), sleep: t("Put to sleep"), net: t("Change"), power_on: t("Power on"), power_off: t("Power off"), power_cycle: t("Power cycle"), alert: t("Warning"), secure: t("Secured"), request: t("Request"), mail: t("Mail"), token: t("Token") };
 const SLEEP_METHODS = { none: "–", ssh: "SSH", http: "HTTP", sol: "Sleep-on-LAN" };
 const STATUS_INTERVAL = 10000;
 const PLUG_INTERVAL = 5000;
@@ -1905,7 +1905,7 @@ async function onPriceSubmit(event) {
 // ---------- System ----------
 
 async function renderSystem() {
-  const [info] = await Promise.all([api("GET", "/api/info"), renderWifi(), renderVpn(), renderTokens(), renderMail()]);
+  const [info] = await Promise.all([api("GET", "/api/info"), renderWifi(), renderVpn(), renderTokens(), renderMail(), renderAgentKeys()]);
   state.info = info;
   const rows = [
     [t("Hostname"), info.hostname],
@@ -2318,6 +2318,67 @@ async function onVpnRemove() {
     toast(e.message, "error");
   }
   await renderVpn();
+}
+
+// ---- Agent keys: tokens for a signature with a registered SSH key ----
+
+async function renderAgentKeys() {
+  const box = $("#agent-list");
+  $("#agent-example").textContent = `TOKEN=$(WOL_URL=${location.origin} WOL_KEY=~/.ssh/id_ed25519 wol-token build-agent)\n` +
+    `curl -H "Authorization: Bearer $TOKEN" ${location.origin}/api/status`;
+  try {
+    const { keys } = await api("GET", "/api/agent-keys");
+    box.replaceChildren(...(keys.length ? keys.map((k) => el("div", { class: "stack agent-key" },
+      el("div", { class: "saved-item" },
+        el("span", {}, el("strong", {}, k.name), " ", el("span", { class: "muted small mono" }, k.fingerprint)),
+        el("span", { class: "muted small" }, k.comment ? `${k.comment} · ` : "", t("added {0}", fmtDateTime(k.created))),
+        el("button", { type: "button", class: "btn small ghost danger", onclick: () => removeAgentKey(k) }, t("Remove"))),
+      ...k.tokens.map((tok) => el("div", { class: "saved-item agent-token" },
+        el("span", {}, el("strong", {}, `${k.name}:${tok.name}`)),
+        el("span", { class: "muted small" }, t("issued {0} to {1}", fmtDateTime(tok.issued), tok.client || "–"), " · ",
+          t("valid until {0}", fmtDateTime(tok.expires)), " · ", tok.last_used ? t("used {0}", fmtAgo(tok.last_used)) : t("never used")),
+        el("button", { type: "button", class: "btn small ghost danger", onclick: () => revokeAgentToken(k, tok) }, t("Revoke"))))))
+      : [el("p", { class: "muted small" }, t("No agent keys."))]));
+  } catch (e) {
+    box.replaceChildren(el("p", { class: "muted small" }, e.message));
+  }
+}
+
+async function onAgentKeySubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  showError(form, "");
+  await busy($("button[type=submit]", form), async () => {
+    try {
+      const res = await api("POST", "/api/agent-keys", { name: form.elements.name.value, key: form.elements.key.value });
+      form.reset();
+      toast(t("Key \"{0}\" added", res.name), "success");
+      await renderAgentKeys();
+    } catch (e) {
+      showError(form, e.message);
+    }
+  });
+}
+
+async function removeAgentKey(k) {
+  if (!(await confirmDialog(t("Remove key \"{0}\"?", k.name), t("Its tokens stop working immediately."), t("Remove"), true))) return;
+  try {
+    await api("DELETE", `/api/agent-keys/${k.id}`);
+    toast(t("Key removed"), "success");
+  } catch (e) {
+    toast(e.message, "error");
+  }
+  await renderAgentKeys();
+}
+
+async function revokeAgentToken(k, tok) {
+  try {
+    await api("DELETE", `/api/agent-tokens/${tok.id}`);
+    toast(t("Token revoked"), "success");
+  } catch (e) {
+    toast(e.message, "error");
+  }
+  await renderAgentKeys();
 }
 
 // ---- Mail for notifications ----
@@ -3654,6 +3715,7 @@ function bind() {
   $("#copy-key").addEventListener("click", copyKey);
   $("#token-form").addEventListener("submit", onTokenSubmit);
   $("#mail-form").addEventListener("submit", onMailSubmit);
+  $("#agent-form").addEventListener("submit", onAgentKeySubmit);
   $("#mail-form").elements.security.addEventListener("change", (e) => { e.currentTarget.form.elements.port.placeholder = mailPorts[e.currentTarget.value]; });
   $("#mail-test").addEventListener("click", sendTestMail);
   $("#mail-remove").addEventListener("click", removeMail);
