@@ -480,8 +480,8 @@
           <p class="small">Address of this browser: <code id="sys-client"></code></p>
         </div>
         <div class="panel wide">
-          <h3>SSH key for putting devices to sleep</h3>
-          <p class="muted small" data-i18n>For the WOL-Server to put a device to sleep via SSH, this public key must be in <code>~/.ssh/authorized_keys</code> of the chosen user on the target device.</p>
+          <h3>SSH key for putting devices to sleep and keeping them awake</h3>
+          <p class="muted small" data-i18n>For the WOL-Server to put a device to sleep via SSH, or to keep it awake while it is requested, this public key must be in <code>~/.ssh/authorized_keys</code> of the chosen user on the target device. Waking needs no key.</p>
           <div class="keybox">
             <textarea id="ssh-key" readonly rows="3" spellcheck="false"></textarea>
             <button type="button" class="btn small" id="copy-key">Copy</button>

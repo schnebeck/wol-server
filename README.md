@@ -327,7 +327,7 @@ If the packet does not arrive, enter your own network's broadcast address in the
 Wake-on-LAN has no notion of "sleep". WOL-Server offers three ways:
 
 **SSH** (recommended for Linux, macOS, Windows with OpenSSH server). Add the public key from
-*System → SSH key for putting devices to sleep* on the target:
+*System → SSH key for putting devices to sleep and keeping them awake* on the target:
 
 ```bash
 # Linux target device, as the user entered in the GUI:
