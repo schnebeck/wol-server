@@ -73,6 +73,8 @@ class FakeFritzbox(BaseHTTPRequestHandler):
         parts = urlsplit(self.path)
         query = {k: v[0] for k, v in parse_qs(parts.query).items()}
         if parts.path == "/login_sid.lua":
+            if "json" in self.headers.get("Accept", ""):  # like the real box: JSON for a client asking for it
+                return self._send(200, '{"device": {"flags": {}}}', "application/json")
             challenge = "2$%d$%s$%d$%s" % (ROUNDS1, SALT1, ROUNDS2, os.urandom(4).hex())
             type(self).challenges.add(challenge)
             return self._send(200, self._session_info(challenge=challenge))

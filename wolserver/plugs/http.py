@@ -103,12 +103,12 @@ class HttpClient:
 
     def fetch(self, method, url, form=None, timeout=None):
         """Request without authentication for drivers with a login of their own: (status, text). form is sent
-        URL-encoded."""
+        URL-encoded. It accepts any type: some devices (a FRITZ!Box) switch to JSON when asked for it."""
         parts = urlsplit(url)
         path = parts.path + ("?" + parts.query if parts.query else "")
         data = urlencode(form).encode("ascii") if form is not None else None
         status, _, body = self._request(parts.netloc, method, path, data, None, None,
-                                        "application/x-www-form-urlencoded", timeout)
+                                        "application/x-www-form-urlencoded", timeout, "*/*")
         return status, body.decode("utf-8", "replace")
 
     def _json(self, method, url, data, user, password):
@@ -134,8 +134,9 @@ class HttpClient:
             raise PlugError("Plug answered with error %d%s" % (status, ": %s" % message if message else ""))
         return data
 
-    def _request(self, host, method, path, data, user, password, content_type="application/json", timeout=None):
-        headers = {"Accept": "application/json", "Connection": "close"}
+    def _request(self, host, method, path, data, user, password, content_type="application/json", timeout=None,
+                 accept="application/json"):
+        headers = {"Accept": accept, "Connection": "close"}
         if data is not None:
             headers["Content-Type"] = content_type
         if password:
