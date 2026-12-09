@@ -152,6 +152,7 @@ window.I18N_DE = {
  "Command": "Befehl",
  "Command on the device:": "Befehl auf dem Rechner:",
  "Command: <code>rundll32.exe powrprof.dll,SetSuspendState 0,1,0</code> (standby, with hibernation disabled) or <code>shutdown /h</code> (hibernate)": "Befehl: <code>rundll32.exe powrprof.dll,SetSuspendState 0,1,0</code> (Standby, bei deaktiviertem Ruhezustand) oder <code>shutdown /h</code> (Ruhezustand)",
+ "Commands copied": "Befehle kopiert",
  "Comment": "Kommentar",
  "Conditional forwarding": "Bedingte Weiterleitungen",
  "Conditional forwarding: object expected": "Bedingte Weiterleitung: Objekt erwartet",

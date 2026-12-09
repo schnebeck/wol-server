@@ -5,6 +5,8 @@ What changed in which version. The version is also shown in the GUI (*System →
 
 ## Unreleased
 
+- **Setup commands with the key:** under *System → SSH key* the commands for the target device contain the key
+  itself and have a copy button.
 - **Agents get their token by themselves:** an SSH key registered under *System → Agent keys* is enough. The
   client `deploy/wol-token.sh` (`wol-token NAME`) signs a nonce, its name and the validity with `ssh-keygen -Y sign`,
   also through ssh-agent, and prints a token named `<key>:<name>` that may do what an API token may do and expires

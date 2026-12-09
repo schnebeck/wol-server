@@ -489,9 +489,12 @@
           <details class="howto">
             <summary>Setup on the target device</summary>
             <p class="small" data-i18n><strong>Linux:</strong> add the key and allow the user to suspend without a password:</p>
-            <pre><code>echo '&lt;key&gt;' &gt;&gt; ~/.ssh/authorized_keys
+            <div class="keybox">
+              <pre><code id="ssh-setup">echo '&lt;key&gt;' &gt;&gt; ~/.ssh/authorized_keys
 echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl suspend, /usr/bin/systemctl poweroff" \
   | sudo tee /etc/sudoers.d/wol-server</code></pre>
+              <button type="button" class="btn small" id="copy-setup">Copy</button>
+            </div>
             <p class="small">Command on the device: <code>sudo systemctl suspend</code></p>
             <p class="small" data-i18n><strong>Windows 10/11:</strong> install the <em>OpenSSH Server</em> under "Optional features" and add the key to <code>C:\ProgramData\ssh\administrators_authorized_keys</code> (admins) or <code>%USERPROFILE%\.ssh\authorized_keys</code>.</p>
             <p class="small" data-i18n>Command: <code>rundll32.exe powrprof.dll,SetSuspendState 0,1,0</code> (standby, with hibernation disabled) or <code>shutdown /h</code> (hibernate)</p>

@@ -1924,6 +1924,10 @@ async function renderSystem() {
     n.source !== "config" && el("span", { class: "chip-src" }, n.source === "auto" ? t("always") : n.source))));
   $("#sys-client").textContent = info.client;
   $("#ssh-key").value = info.ssh_public_key || t("(no key: ssh-keygen not available)");
+  // The setup commands with the key itself, ready to paste on the target device
+  $("#ssh-setup").textContent = `echo '${info.ssh_public_key || "<key>"}' >> ~/.ssh/authorized_keys\n` +
+    'echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl suspend, /usr/bin/systemctl poweroff" \\\n' +
+    "  | sudo tee /etc/sudoers.d/wol-server";
   $("#pw-title").textContent = info.auth_required ? t("Change password") : t("Set password");
   $("#pw-current-field").hidden = !info.auth_required;
 }
@@ -2504,17 +2508,23 @@ async function copyToken() {
   toast(t("Token copied"), "success");
 }
 
-async function copyKey() {
-  const area = $("#ssh-key");
+async function copyText(text, message) {
   try {
-    await navigator.clipboard.writeText(area.value);
+    await navigator.clipboard.writeText(text);
   } catch (e) {
     // The Clipboard API exists only in secure contexts (HTTPS); use the fallback over plain HTTP.
+    const area = el("textarea", { class: "copy-buffer", readonly: "" });
+    area.value = text;
+    document.body.append(area);
     area.select();
     document.execCommand("copy");
+    area.remove();
   }
-  toast(t("Key copied"), "success");
+  toast(message, "success");
 }
+
+const copyKey = () => copyText($("#ssh-key").value, t("Key copied"));
+const copySetup = () => copyText($("#ssh-setup").textContent, t("Commands copied"));
 
 async function onPasswordSubmit(event) {
   event.preventDefault();
@@ -3713,6 +3723,7 @@ function bind() {
   }
   for (const btn of $$("[data-close]")) btn.addEventListener("click", () => btn.closest("dialog").close());
   $("#copy-key").addEventListener("click", copyKey);
+  $("#copy-setup").addEventListener("click", copySetup);
   $("#token-form").addEventListener("submit", onTokenSubmit);
   $("#mail-form").addEventListener("submit", onMailSubmit);
   $("#agent-form").addEventListener("submit", onAgentKeySubmit);
