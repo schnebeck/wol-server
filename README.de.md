@@ -482,6 +482,7 @@ Import, Sicherung und Verlauf erzeugen einen **Entwurf**. Die Leiste oben zeigt 
 | Übersicht | Status, Hinweise (z. B. „ein weiterer DHCP-Server antwortet“), **unbekannte Geräte** mit *Freigeben* (Name und nächste freie IP vorbelegt, sofort wirksam) oder *Ignorieren* |
 | Reservierungen | MAC → IP → Name, Kommentar, aktiv/inaktiv, eigene Lease-Zeit; Suche, Filter, Hersteller, „zuletzt gesehen“; Rechner direkt wecken |
 | Leases | aktive Vergaben mit Restlaufzeit; *Reservieren*, *Als Rechner anlegen*, *Freigeben* |
+| Weboberflächen | in beiden Listen wird der Name eines Geräts, das auf Port 80 oder 443 antwortet, zum Link (neuer Tab), etwa zu einer Shelly-Steckdose oder zum Drucker; geprüft beim Öffnen der Liste, ein Verbindungsversuch je Port, 10 Minuten gemerkt |
 | DNS | Testabfrage, Cache-Statistik, eigene Einträge (Name → IP, Alias, MX, SRV, TXT), Abfrageprotokoll |
 | Einstellungen | DHCP (Modus „nur bekannte Geräte“ oder Adressbereich, Lease-Zeit, Gateway, DNS, NTP, Suchdomänen), DNS (Domäne, Upstream, bedingte Weiterleitungen), Server (feste Adresse setzen), Netzwerkstart (PXE) |
 | Werkzeuge | Import aus `dhcpd.conf` mit Vorschau, Sicherung als JSON, Suche nach anderen DHCP-Servern, dnsmasq neu starten, Verlauf mit Zurückholen, DHCP-/Dienstprotokoll, ignorierte Geräte |
@@ -870,6 +871,7 @@ POST   /api/net/reservations        PUT/DELETE /api/net/reservations/<id>
 POST   /api/net/records             PUT/DELETE /api/net/records/<id>
 POST   /api/net/apply               POST /api/net/discard           GET  /api/net/leases
 POST   /api/net/leases/<mac>/release                                GET  /api/net/unknown
+POST   /api/net/web {ips}           (welche Geräte eine Weboberfläche haben, http vor https)
 POST   /api/net/unknown/<mac>/approve {name, ip, comment}           POST /api/net/unknown/<mac>/ignore
 DELETE /api/net/ignored/<mac>       POST /api/net/import {text}     POST /api/net/import/commit {preview}
 GET    /api/net/export              POST /api/net/restore {data}    GET  /api/net/history

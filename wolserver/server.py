@@ -38,6 +38,7 @@ from .watchdog import HangWatch
 from .auth import ApiTokens, Auth, LoginLimiter
 from .scheduler import Scheduler, next_run
 from .status import StatusMonitor, check_host
+from .webprobe import WebProbe, valid_ips
 from .store import Store
 from .tls import TlsState
 
@@ -194,6 +195,7 @@ class App:
         self.holds = DeviceHolds(self.identity, device_lookup=lambda device_id: self.store.get("devices", device_id),
                                  requested=self.requests.open_clients, online=self._answers,
                                  wake=lambda device, source: self.run_action(device, "wake", source))
+        self.web = WebProbe()
         self.hangs = HangWatch(devices=lambda: self.store.list("devices"), plug_for=self.plugs.for_device,
                                online=self._answers, live=self._plug_status, cycle=self._hang_cycle,
                                on_event=self.store.add_event,
@@ -258,6 +260,7 @@ class App:
             R("POST", r"/api/net/apply", self.api_net_apply),
             R("POST", r"/api/net/discard", self.api_net_discard),
             R("GET", r"/api/net/leases", self.api_net_leases),
+            R("POST", r"/api/net/web", self.api_net_web),
             R("POST", r"/api/net/leases/(?P<mac>[0-9A-Fa-f:]{17})/release", self.api_net_release),
             R("GET", r"/api/net/unknown", self.api_net_unknown),
             R("POST", r"/api/net/unknown/(?P<mac>[0-9A-Fa-f:]{17})/approve", self.api_net_approve),
@@ -1124,6 +1127,10 @@ class App:
         for lease in res.get("leases", []):
             lease["device"] = devices.get(lease["mac"])
         return 200, res
+
+    def api_net_web(self, req):
+        """Which of the given home network addresses offer a web interface: {"web": {ip: "http"|"https"|null}}."""
+        return 200, {"web": self.web.schemes(valid_ips(req.body.get("ips")))}
 
     def api_net_release(self, req, mac):
         return 200, self._net("net_release", mac=mac)

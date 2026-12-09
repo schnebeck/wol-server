@@ -2409,6 +2409,7 @@ const net = {
   status: null,
   config: null,
   leases: null,
+  web: {},  // ip -> "http" | "https" | null: hosts with a web interface
   sort: { res: ["ip", 1], lease: ["ip", 1], rec: ["name", 1] },
   watching: false,
   importPreview: null,
@@ -2549,6 +2550,7 @@ function setNetSub(sub, push = true) {
 }
 
 function renderNetSub(load = false) {
+  if (load) net.web = {};
   const actions = {
     overview: renderNetOverview, reservations: renderReservations, leases: () => renderLeases(load),
     dns: () => renderDnsView(load), settings: renderNetSettings, tools: () => renderNetTools(load),
@@ -2783,6 +2785,29 @@ async function ignoreDevice(u) {
   }
 }
 
+// ---- Links to the web interface of a host ----
+
+function webName(content, ip) {
+  const scheme = net.web[ip];
+  if (!scheme) return content;
+  const url = `${scheme}://${ip}/`;
+  return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "web-link", title: t("Open {0} in a new tab", url) }, content);
+}
+
+// Asks the Pi once per address which hosts answer on port 80 or 443, then draws the list again with the links
+async function loadWebLinks(ips, rerender) {
+  const todo = [...new Set(ips)].filter((ip) => ip && !(ip in net.web));
+  if (!todo.length) return;
+  for (const ip of todo) net.web[ip] = null;
+  try {
+    const res = await api("POST", "/api/net/web", { ips: todo });
+    Object.assign(net.web, res.web);
+    if (Object.values(res.web).some(Boolean)) rerender();
+  } catch {
+    // without the answer the names stay plain text
+  }
+}
+
 // ---- Reservations ----
 
 function renderReservations() {
@@ -2807,7 +2832,7 @@ function renderReservations() {
   $("#res-table").replaceChildren(dataTable("res", [
     { key: "name", label: t("Name"), sort: (r) => r.name || "~", render: (r) => el("div", { class: "cell-name" },
       el("span", { class: `dot small ${r.online ? "online" : ""}`, title: r.online ? t("in the network") : t("not seen") }),
-      el("div", {}, el("strong", {}, r.name || el("span", { class: "muted" }, t("no name"))),
+      el("div", {}, el("strong", {}, webName(r.name || el("span", { class: "muted" }, t("no name")), r.ip)),
         r.comment ? el("div", { class: "muted small" }, r.comment) : null,
         !r.enabled ? el("span", { class: "tag" }, t("inactive")) : null)) },
     { key: "ip", label: "IP", sort: (r) => ipKey(r.ip), render: (r) => el("span", { class: "mono" }, r.ip) },
@@ -2823,6 +2848,7 @@ function renderReservations() {
       el("button", { type: "button", class: "icon-btn", title: t("Edit"), "aria-label": t("Edit {0}", r.name || r.mac), onclick: () => openResDialog(r) }, icon("edit"))) },
   ], rows, search || filter !== "all" ? t("No matching reservations.") : t("No reservations. Add one with \"Reservation\" or import under Tools.")));
   $("#res-foot").textContent = t("{0} of {1} · reachable as name.{2}", rows.length, cfg.reservations.length, domain);
+  loadWebLinks(rows.filter((r) => r.online).map((r) => r.ip), renderReservations);
 }
 
 // "Add as WOL device": prefills the device dialog from a reservation or lease (host: name.domain or IP)
@@ -2910,7 +2936,7 @@ async function renderLeases(load) {
     [l.name, l.hostname, l.ip, l.mac, l.vendor].some((v) => String(v || "").toLowerCase().includes(search)));
   $("#lease-table").replaceChildren(dataTable("lease", [
     { key: "name", label: t("Name"), sort: (l) => l.name || "~", render: (l) => el("div", {},
-      el("strong", {}, l.name || el("span", { class: "muted" }, t("no name"))),
+      el("strong", {}, webName(l.name || el("span", { class: "muted" }, t("no name")), l.ip)),
       l.hostname && l.hostname !== l.name ? el("div", { class: "muted small" }, t("reports itself as {0}", l.hostname)) : null) },
     { key: "ip", label: "IP", sort: (l) => ipKey(l.ip), render: (l) => el("span", { class: "mono" }, l.ip) },
     { key: "mac", label: "MAC", cls: "hide-sm", sort: (l) => l.mac, render: (l) => el("span", { class: "mono small" }, l.mac) },
@@ -2923,6 +2949,7 @@ async function renderLeases(load) {
       el("button", { type: "button", class: "icon-btn", title: t("Release lease"), "aria-label": t("Release lease of {0}", l.ip), onclick: () => releaseLease(l) }, icon("x"))) },
   ], rows, search ? t("No matching leases.") : t("No active leases.")));
   $("#net-count-leases").textContent = net.leases.leases.length;
+  loadWebLinks(rows.map((l) => l.ip), () => renderLeases(false));
 }
 
 async function releaseLease(l) {

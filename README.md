@@ -475,6 +475,7 @@ into the draft until it is applied or discarded.
 | Overview | status, notices (e.g. "another DHCP server is responding"), **unknown devices** with *Approve* (name and next free IP prefilled, takes effect immediately) or *Ignore* |
 | Reservations | MAC → IP → name, comment, enabled/disabled, custom lease time; search, filter, vendor, "last seen"; wake WOL devices directly |
 | Leases | active leases with remaining time; *Reserve*, *As WOL device*, *Release* |
+| Web interfaces | in both lists the name of a host that answers on port 80 or 443 links to it (new tab), e.g. to a Shelly plug or the printer; checked when the list opens, one connect per port, kept for 10 minutes |
 | DNS | test query, cache statistics, custom records (name → IP, alias, MX, SRV, TXT), query log |
 | Settings | DHCP ("known devices only" mode or address range, lease time, gateway, DNS, NTP, search domains), DNS (domain, upstream, conditional forwarding), server (set static address), network boot (PXE) |
 | Tools | import from `dhcpd.conf` with preview, backup as JSON, search for other DHCP servers, restart dnsmasq, history with restore, DHCP/service log, ignored devices |
@@ -843,6 +844,7 @@ POST   /api/net/reservations        PUT/DELETE /api/net/reservations/<id>
 POST   /api/net/records             PUT/DELETE /api/net/records/<id>
 POST   /api/net/apply               POST /api/net/discard           GET  /api/net/leases
 POST   /api/net/leases/<mac>/release                                GET  /api/net/unknown
+POST   /api/net/web {ips}           (which hosts offer a web interface, http before https)
 POST   /api/net/unknown/<mac>/approve {name, ip, comment}           POST /api/net/unknown/<mac>/ignore
 DELETE /api/net/ignored/<mac>       POST /api/net/import {text}     POST /api/net/import/commit {preview}
 GET    /api/net/export              POST /api/net/restore {data}    GET  /api/net/history

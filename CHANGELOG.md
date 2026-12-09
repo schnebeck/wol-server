@@ -8,6 +8,11 @@ What changed in which version. The version is also shown in the GUI (*System →
 - **Wake after the power cycle of a hanging device:** 30 s after the hang watch cycled the power, it wakes the
   device, unless it answers by then. A device whose firmware does not switch on when its power comes back stayed off
   until the next wake from somewhere else - in the case seen, five minutes, until the hold sent its next magic packet.
+- **Web interfaces in the network lists:** under *Network → Reservations* and *Leases* the name of a host that
+  answers on port 80 or 443 is a link to it, opened in a new tab - a Shelly plug, the printer, the router. The Pi
+  checks only when a list opens: all connects at once with one deadline of 1 s, the result kept for 10 minutes
+  (`POST /api/net/web`, private IPv4 addresses only). Port 80 comes first; a device that wants HTTPS redirects
+  by itself.
 - **Wi-Fi back after a router restart:** a router that restarted (here after a firmware update) broke off the key
   exchange; NetworkManager took that for a wrong password and gave the network up for good. Five minutes later the
   setup hotspot started, and its search every 5 minutes asked NetworkManager for "any connection" of the device -

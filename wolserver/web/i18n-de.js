@@ -7,6 +7,7 @@ window.I18N_DE = {
  "Hangs (no answer for {0} s at {1} W), power cycle failed: {2}": "Hängt (seit {0} s keine Antwort bei {1} W), Strom-Neustart fehlgeschlagen: {2}",
  "Hangs: still no answer after {0} power cycles · automatic restart given up": "Hängt: auch nach {0} Neustarts keine Antwort · automatischer Neustart aufgegeben",
  "Magic packet sent again: {0} is still starting (woken {1} s ago)": "Magic Packet erneut gesendet: {0} startet noch (geweckt vor {1} s)",
+ "Open {0} in a new tab": "{0} in neuem Tab öffnen",
  "hang watch": "Hänger-Überwachung",
  "Needs a host or IP address above: it watches the ping.": "Braucht oben einen Host oder eine IP-Adresse: Die Überwachung nutzt den Ping.",
  "Needs the running threshold of the plug first (Plugs → Edit → Advanced → Running from).": "Braucht zuerst die Betriebsschwelle der Steckdose (Steckdosen → Bearbeiten → Erweitert → In Betrieb ab).",

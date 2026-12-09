@@ -407,6 +407,9 @@ fakeplug.FakePlug.devices["192.168.7.34"].exposures = {"access_point", "matter"}
 app = App(dict(DEFAULTS, listen="127.0.0.1", port=args.port, data_dir=os.path.join(RUN, "data"),
                wifi_socket="control.sock"))
 app.status._checker = status.check_host
+# Web interfaces of the invented hosts: the router, the printer, the media player and the plug answer on port 80
+DEMO_WEB = {"192.168.7.1", "192.168.7.40", "192.168.7.25", "192.168.7.31"}
+app.web.probe = lambda targets: {t for t in targets if t[0] in DEMO_WEB and t[1] == 80}
 device_ids = {}
 for name, mac, host, method in (("Office PC", "00:D8:61:91:4C:6B", "office-pc.home.arpa", "none"),
                                 ("Backup-Server", "A8:B8:E0:23:47:FE", "192.168.7.10", "none"),
