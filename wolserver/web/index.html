@@ -1109,6 +1109,19 @@ echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl suspend, /usr/bin/systemctl 
           </div>
           <small id="plug-detected"></small>
         </label>
+        <label class="field plug-account" hidden>
+          <span>User of the FRITZ!Box</span>
+          <input name="user" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="off">
+          <small>Needs the right "Smart Home".</small>
+        </label>
+        <label class="field plug-account" hidden>
+          <span>Plug</span>
+          <div class="input-with-btn">
+            <select name="unit" id="plug-unit"></select>
+            <button type="button" class="btn small" id="plug-units">Load</button>
+          </div>
+          <small id="plug-units-hint"></small>
+        </label>
         <label class="field">
           <span>Name</span>
           <input name="name" maxlength="64" spellcheck="false" placeholder="e.g. plug-office-pc">
@@ -1119,11 +1132,11 @@ echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl suspend, /usr/bin/systemctl 
           <input name="consumer_label" maxlength="64" placeholder="e.g. Fridge" id="plug-consumer-label" hidden>
         </label>
         <label class="field">
-          <span>Password of the plug</span>
+          <span id="plug-password-label">Password of the plug</span>
           <input name="password" type="password" maxlength="128" autocomplete="new-password">
           <small id="plug-password-hint">Only if a password is set on the plug.</small>
         </label>
-        <label class="field">
+        <label class="field" id="plug-pos-field">
           <span>After a power outage</span>
           <select name="power_on_state">
             <option value="restore">Restore last state</option>
@@ -1158,7 +1171,7 @@ echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl suspend, /usr/bin/systemctl 
             <span>Plug type</span>
             <select name="driver" id="plug-driver"></select>
           </label>
-          <label class="field">
+          <label class="field" id="plug-channel-field">
             <span>Channel</span>
             <input name="channel" type="number" min="0" max="15" value="0">
             <small>Outlet number on power strips, otherwise 0.</small>

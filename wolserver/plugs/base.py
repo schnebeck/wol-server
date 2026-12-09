@@ -20,6 +20,8 @@ degrees Celsius, normalized error codes). They know nothing about devices, safet
 that logic lives in the plug manager and therefore applies to every vendor alike.
 """
 
+import logging
+import threading
 import time
 from dataclasses import asdict, dataclass, field
 
@@ -27,10 +29,15 @@ from dataclasses import asdict, dataclass, field
 CAPABILITIES = ("metering", "energy_counter", "temperature", "switch_count", "device_cycle", "power_on_state",
                 "errors", "security")
 POWER_ON_STATES = ("restore", "on", "off")
+CYCLE_ATTEMPTS = 3  # switching on again after a power cycle the plug cannot run by itself
+CYCLE_RETRY_SECONDS = 5
 ERRORS = ("overtemp", "overpower", "overvoltage", "undervoltage")
 # Ways into the plug besides its local API that the WOL-Server does not need: its own (often open) Wi-Fi
 # access point, Bluetooth, Matter and the vendor cloud. secure() switches the chosen ones off.
 EXPOSURES = ("access_point", "bluetooth", "matter", "cloud")
+
+
+log = logging.getLogger("wolserver")
 
 
 class PlugError(Exception):
@@ -84,19 +91,23 @@ class PlugStatus:
 
 
 class PlugDriver:
-    """Base class. A plug is addressed by driver + host + channel."""
+    """Base class. A plug is addressed by driver + host + channel, behind a hub (account) by driver + host +
+    user + unit."""
 
     name = ""  # registry key, stored with the plug
     label = ""  # shown in the GUI
     capabilities = frozenset()
+    account = False  # host is a hub with user accounts; unit names the plug there, see units()
 
-    def __init__(self, host, channel=0, password="", http=None, key=None):
+    def __init__(self, host, channel=0, password="", http=None, key=None, user="", unit=""):
         from .http import HttpClient  # noqa: PLC0415 - avoids a cycle for drivers without HTTP
 
         self.host = host
         self.channel = channel
         self.password = password
         self.key = key  # stored in place of the password, see make_key()
+        self.user = user
+        self.unit = unit
         self.http = http or HttpClient()
 
     def make_key(self):
@@ -116,9 +127,27 @@ class PlugDriver:
     def switch(self, on):
         raise NotImplementedError
 
+    def units(self):
+        """The plugs of a hub (account drivers): [{"unit", "name", "model", "firmware", "present"}]."""
+        raise PlugUnsupported("This plug type has no list of plugs")
+
     def cycle(self, seconds):
-        """Off, then on again after seconds - on the device itself (capability device_cycle)."""
-        raise PlugUnsupported("This plug cannot run a power cycle by itself")
+        """Off, then on again after seconds. With the capability device_cycle the plug does this itself; here
+        the WOL-Server switches it on again from a thread of its own, so the call returns right away."""
+        self.switch(False)
+        threading.Thread(target=self._switch_on_later, args=(seconds,), name="plug-cycle", daemon=True).start()
+
+    def _switch_on_later(self, seconds):
+        time.sleep(seconds)
+        for attempt in range(1, CYCLE_ATTEMPTS + 1):
+            try:
+                self.switch(True)
+                return
+            except PlugError as e:
+                log.warning("Power cycle of %s: switching on failed (attempt %d of %d): %s", self.host, attempt,
+                            CYCLE_ATTEMPTS, e)
+            time.sleep(CYCLE_RETRY_SECONDS)
+        log.error("Power cycle of %s: the plug stays off", self.host)
 
     def power_on_state(self):
         """State after a power outage: one of POWER_ON_STATES, or "other"."""
@@ -177,5 +206,5 @@ def probe_all(host, http=None, drivers=None):
 
 
 def describe_drivers():
-    return [{"name": d.name, "label": d.label, "capabilities": sorted(d.capabilities)}
+    return [{"name": d.name, "label": d.label, "capabilities": sorted(d.capabilities), "account": d.account}
             for d in DRIVERS.values()]

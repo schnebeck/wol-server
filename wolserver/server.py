@@ -297,6 +297,7 @@ class App:
             R("GET", r"/api/plugs", self.api_plugs),
             R("POST", r"/api/plugs", self.api_plug_create),
             R("POST", r"/api/plugs/probe", self.api_plug_probe),
+            R("POST", r"/api/plugs/units", self.api_plug_units),
             R("PUT", r"/api/plugs/(?P<item_id>\w+)", self.api_plug_update),
             R("DELETE", r"/api/plugs/(?P<item_id>\w+)", self.api_plug_delete),
             R("POST", r"/api/plugs/(?P<item_id>\w+)/(?P<action>on|off|cycle)", self.api_plug_switch),
@@ -1324,6 +1325,9 @@ class App:
     def api_plug_probe(self, req):
         b = req.body
         return 200, {"info": self._plug_call(self.plugs.probe, b.get("host"), b.get("driver"))}
+
+    def api_plug_units(self, req):
+        return 200, {"units": self._plug_call(self.plugs.units, req.body)}
 
     def api_plug_create(self, req):
         plug = self._plug_call(self.plugs.add, req.body)

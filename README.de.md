@@ -28,7 +28,7 @@ Web-GUI, ohne Abhängigkeiten außer Python 3.
 - **Einrichtungs-Hotspot wie bei einer Appliance:** Findet der Pi kein bekanntes WLAN, öffnet er einen eigenen
   Hotspot mit Einrichtungsseite. WLAN wechseln geht ohne Imager, Tastatur oder SD-Karte.
 - **Status-LED:** Die grüne LED zeigt, ob die Einrichtung läuft, der Hotspot aktiv ist oder das Netz fehlt.
-- **Funksteckdosen (Shelly Gen2+, optional):** Verbraucher schalten und messen; Energie pro Stunde, Tag, Monat und
+- **Funksteckdosen (Shelly Gen2+, FRITZ!DECT, optional):** Verbraucher schalten und messen; Energie pro Stunde, Tag, Monat und
   Jahr mit Kosten und Standby-Anteil; eine mit einem Rechner verknüpfte Steckdose weckt ihn über den Strom, schaltet
   ihn nach dem Schlafen ab und zeigt, ob er wirklich läuft; Warnungen bei Übertemperatur, verschweißtem Relais u. a.;
   Steckdosen werden aus der GUI abgesichert
@@ -512,7 +512,8 @@ Import, Sicherung und Verlauf erzeugen einen **Entwurf**. Die Leiste oben zeigt 
 Messende Funksteckdosen schalten einen Verbraucher und messen, was er zieht. Der WOL-Server spricht lokal mit
 ihnen, ohne Hersteller-Cloud, und fragt sie im Hintergrund einmal pro Minute ab, für das Energielog und die
 Warnungen. Unterstützt werden **Shelly-Steckdosen ab Generation 2** (Plus, Pro, Gen3, Gen4; getestet mit der Plug M
-Gen3); weitere Hersteller brauchen nur einen Treiber. Hintergrund und Entscheidungen:
+Gen3) und **FRITZ!DECT-Steckdosen mit Strommessung** an einer FRITZ!Box (FRITZ!DECT 200/210, FRITZ!Smart Energy
+200/210/250); weitere Hersteller brauchen nur einen Treiber. Hintergrund und Entscheidungen:
 [docs/proposal-smart-plugs.md](docs/proposal-smart-plugs.md).
 
 **Einrichten:**
@@ -528,10 +529,22 @@ Gen3); weitere Hersteller brauchen nur einen Treiber. Hintergrund und Entscheidu
    Neustart“ und bietet den Neustart an.
 4. Unter *Verbraucher* die Steckdose mit einem Rechner verknüpfen (oder benennen, was an ihr hängt).
 
+**FRITZ!DECT-Steckdosen** erreicht der WOL-Server über die FRITZ!Box, mit ihrer AHA-HTTP-Schnittstelle im Heimnetz:
+1. Auf der FRITZ!Box einen eigenen Benutzer für den WOL-Server anlegen, nur mit dem Recht *Smart Home*
+   (*System → FRITZ!Box-Benutzer*).
+2. *Steckdose hinzufügen*, Host `fritz.box` (oder ihre Adresse), *Erkennen*, dann Benutzer und Passwort, *Laden*
+   und die Steckdose wählen. Eine weitere Steckdose derselben FRITZ!Box braucht kein Passwort: Sie nutzt die
+   gespeicherte Anmeldung.
+3. Eine Anmeldung und eine Geräteliste je FRITZ!Box dienen allen ihren Steckdosen. Eine abgewiesene Anmeldung
+   wiederholt der Server 5 Minuten lang nicht, denn die FRITZ!Box sperrt nach jedem Fehlversuch länger.
+4. Einen Zustand nach Stromausfall, den der WOL-Server lesen könnte, und Sicherheitseinstellungen je Steckdose hat
+   die FRITZ!Box nicht; der Dialog lässt sie weg.
+
 **Sicherheitsregeln (für jeden Hersteller gleich):**
 - *Aus* und *Neustart* fragen nach, solange der Verbraucher mehr als seine Standby-Schwelle zieht.
-- *Neustart* (aus, nach 10 s wieder an) läuft auf der Steckdose selbst; sie schaltet also auch dann wieder ein,
-  wenn WLAN oder WOL-Server dazwischen ausfallen.
+- *Neustart* (aus, nach 10 s wieder an) läuft bei einem Shelly auf der Steckdose selbst; sie schaltet also auch
+  dann wieder ein, wenn WLAN oder WOL-Server dazwischen ausfallen. Eine FRITZ!DECT-Steckdose kann das nicht: Der
+  WOL-Server schaltet sie wieder ein, mit zwei weiteren Versuchen im Abstand von 5 s.
 - **Nie ausschalten:** Die Steckdose des WOL-Servers selbst (*Angeschlossen: Dieser WOL-Server*), des Routers oder
   eines Switches wird eingeschaltet und gemessen, aber nie aus- oder neu gestartet, auch nicht per Zeitplan.
 - Ein Neustart der Steckdose wird abgelehnt, wo ihr Ausgang danach aus bliebe (Einstellung *Nach einem
@@ -570,7 +583,9 @@ Nenn-Schaltspiele verbraucht, Steckdose 5 Minuten nicht erreichbar.
   Bei einem Shelly behält der Server nicht einmal das Passwort: Nach der ersten erfolgreichen Anmeldung speichert er
   nur den daraus abgeleiteten Digest-Schlüssel (HA1, den Wert, den auch die Steckdose selbst speichert). Er gilt
   nur für diese eine Steckdose, die Datei verrät also kein Passwort, das vielleicht auch anderswo verwendet wird.
-  Steckdosen, die noch mit Passwort gespeichert sind, stellt der Server von selbst um.
+  Steckdosen, die noch mit Passwort gespeichert sind, stellt der Server von selbst um. Für eine FRITZ!Box behält
+  er stattdessen den ersten PBKDF2-Hash ihrer Anmeldung; er meldet nur an dieser FRITZ!Box an. Eine FRITZ!Box, die
+  noch die ältere MD5-Anmeldung verlangt, bekommt das Passwort selbst.
 - Das Energielog schont die SD-Karte: Die Werte der laufenden Stunde bleiben im RAM und werden einmal pro Stunde
   geschrieben.
 - Die Steckdosen-Endpunkte brauchen eine GUI-Sitzung; API-Tokens sind auf Rechner beschränkt.

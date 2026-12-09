@@ -29,7 +29,7 @@ dependencies other than Python 3.
 - **Appliance-style setup hotspot:** If the Pi finds no known Wi-Fi network, it opens its own hotspot with a setup
   page. Switching Wi-Fi networks works without Imager, keyboard or SD card.
 - **Status LED:** The green LED shows whether setup is running, the hotspot is active or the network is missing.
-- **Wireless plugs (Shelly Gen2+, optional):** switch and measure consumers; energy per hour, day, month and
+- **Wireless plugs (Shelly Gen2+, FRITZ!DECT, optional):** switch and measure consumers; energy per hour, day, month and
   year with costs and the standby share; a plug linked to a device wakes it by power, cuts it after sleep and
   shows whether it really runs; alerts for overheating, welded relays and more; plugs are secured from the GUI
 - **DHCP and DNS for the home network (optional):** dnsmasq, managed in the *Network* tab. Every device is
@@ -504,8 +504,9 @@ into the draft until it is applied or discarded.
 
 Metering wireless plugs switch a consumer and measure what it draws. WOL-Server talks to them locally, without
 a vendor cloud, and polls them once a minute in the background for the energy log and the alerts. Supported are
-**Shelly plugs of generation 2 and later** (Plus, Pro, Gen3, Gen4; tested with the Plug M Gen3); further vendors
-only need a driver. Background and decisions: [docs/proposal-smart-plugs.md](docs/proposal-smart-plugs.md).
+**Shelly plugs of generation 2 and later** (Plus, Pro, Gen3, Gen4; tested with the Plug M Gen3) and **FRITZ!DECT
+plugs with power metering** behind a FRITZ!Box (FRITZ!DECT 200/210, FRITZ!Smart Energy 200/210/250); further
+vendors only need a driver. Background and decisions: [docs/proposal-smart-plugs.md](docs/proposal-smart-plugs.md).
 
 **Setting up:**
 1. Put the plug on the Wi-Fi (Shelly app or the plug's own access point), or let it ask the WOL-Server for an
@@ -517,10 +518,21 @@ only need a driver. Background and decisions: [docs/proposal-smart-plugs.md](doc
    only goes off after a restart of the plug: the dialog shows "Waiting for a restart" and offers the restart.
 4. Under *Plugged in*, link the plug to a device (or name what it supplies).
 
+**FRITZ!DECT plugs** are reached through the FRITZ!Box, over its AHA-HTTP interface in the home network:
+1. On the FRITZ!Box create a user of its own for the WOL-Server with only the right *Smart Home*
+   (*System → FRITZ!Box Users*).
+2. *Add plug*, host `fritz.box` (or its address), *Detect*, then user and password, *Load*, and choose the plug.
+   A further plug of the same FRITZ!Box needs no password: it uses the stored login.
+3. One login and one device list per FRITZ!Box serve all of its plugs. A refused login is not repeated for
+   5 minutes, since the FRITZ!Box blocks further logins for longer after each failed one.
+4. The FRITZ!Box has no setting for the state after a power outage that the WOL-Server could read, and no
+   security settings per plug; the dialog leaves them out.
+
 **Safety rules (they apply to every vendor):**
 - *Off* and *Restart* ask first while the consumer draws more than its standby threshold.
-- *Restart* (off, on again after 10 s) runs on the plug itself, so it switches back on even if Wi-Fi or the
-  WOL-Server fail in between.
+- *Restart* (off, on again after 10 s) runs on a Shelly itself, so it switches back on even if Wi-Fi or the
+  WOL-Server fail in between. A FRITZ!DECT plug cannot do that: the WOL-Server switches it on again, with two more
+  attempts 5 s apart.
 - **Never switch off:** the plug of the WOL-Server itself (*Plugged in: This WOL-Server*), of the router or a
   switch is switched on and measured, but never switched off or restarted, also not by a schedule.
 - A restart of the plug is refused where its output would stay off afterwards (setting *After a power outage*).
@@ -554,6 +566,8 @@ cycles used, plug unreachable for 5 minutes.
   server does not even keep the password: after the first successful login it stores only the digest key derived
   from it (HA1, the value the plug keeps itself). That key works for this one plug only, so the file does not give
   away a password that may be in use elsewhere. Plugs saved with their password are switched over by themselves.
+  For a FRITZ!Box it keeps the first PBKDF2 hash of its login instead; it logs in to that FRITZ!Box only. A
+  FRITZ!Box that still asks for the older MD5 login gets the password itself.
 - The energy log is easy on the SD card: values of the running hour stay in RAM and are written once per hour.
 - The plug endpoints need a GUI session; API tokens are limited to devices.
 

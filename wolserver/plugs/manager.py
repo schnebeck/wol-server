@@ -23,6 +23,7 @@ import copy
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -41,6 +42,7 @@ ACTIONS = ("on", "off", "cycle")
 WAKE_METHODS = ("wol", "power", "power_wol")
 ERROR_TEXTS = {"overtemp": "Overtemperature", "overpower": "Overload", "overvoltage": "Overvoltage",
                "undervoltage": "Undervoltage"}
+_UNIT = re.compile(r"^[0-9A-Za-z][0-9A-Za-z -]{0,31}$")  # identifier of a plug behind a hub, e.g. an AIN
 EXPOSURE_TEXTS = {"access_point": "access point off", "bluetooth": "Bluetooth off", "matter": "Matter off",
                   "cloud": "cloud off"}
 
@@ -195,6 +197,15 @@ class PlugManager:
             plug.pop("key", None)
         else:
             plug.setdefault("password", "")
+        if get_driver(driver).account:
+            merged = {"user": old.get("user"), "unit": old.get("unit")}
+            merged.update({k: data[k] for k in ("user", "unit") if k in data})
+            plug["user"] = _text(merged, "user", 64, "User", required=True)
+            plug["unit"] = _text(merged, "unit", 32, "Plug", required=True)
+            if not _UNIT.match(plug["unit"]):
+                raise PlugError("Plug: unknown identifier")
+            if old and plug["user"] != old.get("user") and not password:
+                plug.update(password="", key=None)  # the stored login belongs to the other user
         mac = data.get("mac")
         if mac:
             try:
@@ -275,7 +286,18 @@ class PlugManager:
 
     def _driver(self, plug):
         return get_driver(plug["driver"])(plug["host"], plug.get("channel", 0), plug.get("password", ""), self.http,
-                                          key=plug.get("key"))
+                                          key=plug.get("key"), user=plug.get("user", ""), unit=plug.get("unit", ""))
+
+    def _borrow_account(self, plug):
+        """A further plug behind the same hub and user takes the login of a plug already set up there."""
+        if plug.get("password") or plug.get("key") or not get_driver(plug["driver"]).account:
+            return
+        with self._lock:
+            for other in self._plugs:
+                same = (other["driver"], other["host"], other.get("user")) == (plug["driver"], plug["host"], plug["user"])
+                if same and (other.get("password") or other.get("key")):
+                    plug.update(password=other.get("password", ""), key=other.get("key"))
+                    return
 
     @staticmethod
     def _password_to_key(plug, driver):
@@ -319,12 +341,16 @@ class PlugManager:
             data["name"] = info["name"] or host
         plug = self._validate(data)
         plug.update(model=info["model"], firmware=info["firmware"])
+        self._borrow_account(plug)
         driver = self._driver(plug)
         status = driver.status()  # checks the password before saving
         self._password_to_key(plug, driver)
         with self._lock:
             if plug.get("mac") and any(p.get("mac") == plug["mac"] and p.get("channel", 0) == plug["channel"]
                                        for p in self._plugs):
+                raise PlugError("This plug is already set up")
+            if plug.get("unit") and any((p["host"], _unit(p.get("unit"))) == (plug["host"], _unit(plug["unit"]))
+                                        for p in self._plugs):
                 raise PlugError("This plug is already set up")
             self._check_unique_consumer(plug)
             plug["id"] = uuid.uuid4().hex[:12]
@@ -340,12 +366,32 @@ class PlugManager:
             pass
         return self.get_public(plug["id"])
 
+    def units(self, data):
+        """The plugs behind a hub, for the dialog before adding; read-only. An empty password takes the login
+        of a plug already set up behind the same hub and user."""
+        host = (data.get("host") or "").strip() if isinstance(data.get("host"), str) else ""
+        if not models.valid_host(host):
+            raise PlugError("Host must be an IP address or a host name")
+        cls = get_driver(data.get("driver"))
+        password = data.get("password") or ""
+        if not cls.account or not isinstance(password, str) or len(password) > 128:
+            raise PlugError("This plug type has no list of plugs")
+        plug = {"driver": cls.name, "host": host, "user": _text(data, "user", 64, "User", required=True),
+                "password": password}
+        self._borrow_account(plug)
+        if not plug.get("password") and not plug.get("key"):
+            raise PlugError("Enter the password")
+        with self._lock:
+            taken = {_unit(p.get("unit")): p["name"] for p in self._plugs if p["host"] == host and p.get("unit")}
+        return [dict(u, taken=taken.get(_unit(u["unit"]))) for u in self._driver(plug).units()]
+
     def update(self, plug_id, data):
         with self._lock:
             old = self._find(plug_id)
             plug = self._validate(data, old)
             self._check_unique_consumer(plug)
-            if plug["host"] != old["host"] or plug["password"] != old.get("password"):
+            self._borrow_account(plug)
+            if any(plug.get(k) != old.get(k) for k in ("host", "password", "key", "user", "unit")):
                 driver = self._driver(plug)
                 driver.status()  # new address or password: check before saving
                 self._password_to_key(plug, driver)
@@ -660,6 +706,10 @@ class PlugManager:
             self.energy.close()
         except Exception:  # noqa: BLE001
             log.exception("Energy log: closing failed")
+
+
+def _unit(text):
+    return "".join(str(text or "").split()).lower()
 
 
 def _fmt_w(watts):

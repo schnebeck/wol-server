@@ -15,6 +15,6 @@
 
 """Wireless plugs. Importing the package registers the built-in drivers."""
 
-from . import shelly  # noqa: F401 - registers the driver
+from . import fritz, shelly  # noqa: F401 - registers the drivers
 from .base import DRIVERS, PlugError, describe_drivers, get_driver, probe_all  # noqa: F401
 from .manager import ConfirmRequired, PlugManager  # noqa: F401

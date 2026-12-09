@@ -542,7 +542,9 @@ function powerMenu(plug, power) {
     el("div", { class: "menu-list" },
       item("on", t("Power on"), !power.reachable || power.on),
       item("off", t("Power off"), off),
-      item("cycle", t("Power cycle"), off, t("Off, on again after 10 s - runs on the plug itself"))));
+      item("cycle", t("Power cycle"), off, plugDriverInfo(plug.driver)?.capabilities.includes("device_cycle") === false
+        ? t("Off, on again after 10 s - the WOL-Server switches it on again")
+        : t("Off, on again after 10 s - runs on the plug itself"))));
 }
 
 async function deviceAction(device, action, button) {
@@ -1111,6 +1113,66 @@ async function refreshPlugs() {
 
 let editingPlug = null;
 let plugPowerOnState = null;
+let detectedPlugDriver = null;
+
+const plugDriverInfo = (name) => (state.plugDrivers || []).find((d) => d.name === name);
+
+// The driver the dialog works with: the stored one, the chosen one or the detected one
+function plugDialogDriver() {
+  const chosen = $("#plug-form").elements.driver.value;
+  return editingPlug ? editingPlug.driver : chosen && chosen !== "auto" ? chosen : detectedPlugDriver;
+}
+
+// Plugs behind a hub (FRITZ!Box) need a user and the choice of the plug; they have no channel
+function updatePlugDriverFields() {
+  const driver = plugDriverInfo(plugDialogDriver());
+  const account = Boolean(driver && driver.account);
+  for (const node of document.querySelectorAll(".plug-account")) node.hidden = !account;
+  // User and password belong together; without an account the password stays next to the plug settings
+  const password = $("#plug-password-label").closest("label");
+  if (account) document.querySelector(".plug-account").after(password);
+  else $("#plug-pos-field").before(password);
+  $("#plug-channel-field").hidden = account;
+  $("#plug-pos-field").hidden = Boolean(driver) && !driver.capabilities.includes("power_on_state");
+  $("#plug-password-label").textContent = account ? t("Password of the user") : t("Password of the plug");
+  $("#plug-password-hint").textContent = account
+    ? t("Empty for a further plug of the same FRITZ!Box: it uses the stored login.")
+    : t("Only if a password is set on the plug.");
+}
+
+function fillPlugUnits(units, current) {
+  const form = $("#plug-form");
+  const select = $("#plug-unit");
+  const before = units.find((u) => u.unit === select.value);
+  select.replaceChildren(...units.map((u) => el("option", { value: u.unit, disabled: Boolean(u.taken) && u.unit !== current },
+    [u.name, u.model, u.unit, !u.present && t("not connected"), u.taken && t("set up as {0}", u.taken)].filter(Boolean).join(" · "))));
+  const free = units.find((u) => u.unit === current) || units.find((u) => !u.taken);
+  select.value = free ? free.unit : "";
+  $("#plug-units-hint").textContent = units.length ? "" : t("The FRITZ!Box has no plug with power metering.");
+  select.onchange = () => {
+    const unit = units.find((u) => u.unit === select.value);
+    const name = form.elements.name;
+    if (unit && (!name.value.trim() || (before && name.value === before.name))) name.value = unit.name;
+  };
+  if (free && !form.elements.name.value.trim()) form.elements.name.value = free.name;
+}
+
+async function loadPlugUnits() {
+  const form = $("#plug-form");
+  showError(form, "");
+  const host = form.elements.host.value.trim();
+  if (!host) return showError(form, t("Enter a host name or an IP address"));
+  await busy($("#plug-units"), async () => {
+    try {
+      const { units } = await api("POST", "/api/plugs/units", {
+        host, driver: plugDialogDriver(), user: form.elements.user.value.trim(), password: form.elements.password.value,
+      });
+      fillPlugUnits(units, editingPlug ? editingPlug.unit : null);
+    } catch (e) {
+      showError(form, e.message);
+    }
+  });
+}
 
 function openPlugDialog(plug = null, prefill = {}, focusSecurity = false) {
   editingPlug = plug;
@@ -1119,7 +1181,10 @@ function openPlugDialog(plug = null, prefill = {}, focusSecurity = false) {
   form.reset();
   showError(form, "");
   const data = plug ? { ...plug } : { channel: 0, standby_w: 5, ...prefill };
-  for (const key of ["host", "name", "channel", "standby_w", "running_w"]) form.elements[key].value = data[key] ?? "";
+  for (const key of ["host", "name", "channel", "standby_w", "running_w", "user"]) form.elements[key].value = data[key] ?? "";
+  detectedPlugDriver = null;
+  $("#plug-unit").replaceChildren(...(plug && plug.unit ? [el("option", { value: plug.unit }, plug.unit)] : []));
+  $("#plug-units-hint").textContent = plug ? "" : t("Enter user and password, then press \"Load\".");
   fillPlugConsumer(plug);
   const power = plug && plug.live && plug.live.status ? plug.live.status.power_w : null;
   const measured = $("#plug-measured");
@@ -1138,13 +1203,14 @@ function openPlugDialog(plug = null, prefill = {}, focusSecurity = false) {
     ...(state.plugDrivers || []).map((d) => el("option", { value: d.name }, tr(d.label))),
   ].filter(Boolean));
   form.elements.driver.value = plug ? plug.driver : "auto";
+  updatePlugDriverFields();
   form.elements.password.placeholder = plug && plug.has_password ? t("unchanged") : "";
   $("#plug-detected").textContent = plug ? [plug.model, plug.firmware && t("firmware {0}", plug.firmware), plug.mac].filter(Boolean).join(" · ") : "";
   $("#plug-wait").hidden = !prefill.waiting;
   const pos = form.elements.power_on_state;
   pos.disabled = true;
   $("#plug-pos-hint").textContent = plug ? t("Reading from the plug …") : t("Can be set after adding.");
-  if (plug) {
+  if (plug && !$("#plug-pos-field").hidden) {
     api("GET", `/api/plugs/${plug.id}/power-on-state`).then((res) => {
       if (editingPlug !== plug) return;
       plugPowerOnState = res.state;
@@ -1282,7 +1348,9 @@ async function detectPlug() {
   await busy($("#plug-detect"), async () => {
     try {
       const { info } = await api("POST", "/api/plugs/probe", { host, driver: form.elements.driver.value });
-      const driver = (state.plugDrivers || []).find((d) => d.name === info.driver);
+      const driver = plugDriverInfo(info.driver);
+      detectedPlugDriver = info.driver;
+      updatePlugDriverFields();
       $("#plug-detected").replaceChildren(icon("check"), " ", [tr(driver ? driver.label : info.driver), info.model,
         info.firmware && t("firmware {0}", info.firmware), info.auth ? t("password protected") : t("no password")].filter(Boolean).join(" · "));
       if (!form.elements.name.value.trim() && info.name) form.elements.name.value = info.name;
@@ -1305,6 +1373,7 @@ async function onPlugSubmit(event) {
     consumer_label: consumer === CONSUMER_OTHER ? form.elements.consumer_label.value.trim() : "",
     consumer_self: consumer === CONSUMER_SELF, locked: form.elements.locked.checked,
     password: form.elements.password.value, driver: form.elements.driver.value, channel: Number(form.elements.channel.value) || 0,
+    user: form.elements.user.value.trim(), unit: form.elements.unit.value,
     standby_w: form.elements.standby_w.value, running_w: form.elements.running_w.value,
   };
   if (!editingPlug && openPlugDialog.prefillMac) data.mac = openPlugDialog.prefillMac;
@@ -1313,7 +1382,7 @@ async function onPlugSubmit(event) {
       if (editingPlug) {
         await api("PUT", `/api/plugs/${editingPlug.id}`, data);
         const pos = form.elements.power_on_state;
-        if (!pos.disabled && plugPowerOnState !== pos.value) {
+        if (!$("#plug-pos-field").hidden && !pos.disabled && plugPowerOnState !== pos.value) {
           await api("PUT", `/api/plugs/${editingPlug.id}/power-on-state`, { state: pos.value });
         }
       } else {
@@ -3755,6 +3824,8 @@ function bind() {
   $("#add-plug").addEventListener("click", () => openPlugFor("", "", ""));
   $("#plug-form").addEventListener("submit", onPlugSubmit);
   $("#plug-detect").addEventListener("click", detectPlug);
+  $("#plug-units").addEventListener("click", loadPlugUnits);
+  $("#plug-driver").addEventListener("change", updatePlugDriverFields);
   $("#plug-delete").addEventListener("click", onPlugDelete);
   $("#plug-secure").addEventListener("click", onPlugSecure);
   $("#plug-restart").addEventListener("click", onPlugRestart);

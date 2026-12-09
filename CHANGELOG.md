@@ -5,6 +5,12 @@ What changed in which version. The version is also shown in the GUI (*System →
 
 ## Unreleased
 
+- **FRITZ!DECT plugs:** plugs with power metering behind a FRITZ!Box (FRITZ!DECT 200/210, FRITZ!Smart Energy) are
+  switched and measured like a Shelly - power, voltage, energy counter, temperature - over the AHA-HTTP interface.
+  The dialog detects the FRITZ!Box, loads its plugs for a user with the right *Smart Home* and adds the chosen one;
+  further plugs of the same box use the stored login. The server keeps the first PBKDF2 hash of the login instead
+  of the password. One session and one device list per box serve all of its plugs; a refused login waits 5 minutes.
+  A power cycle is switched back on by the WOL-Server, since the plug cannot do it by itself.
 - **Setup commands with the key:** under *System → SSH key* the commands for the target device contain the key
   itself and have a copy button.
 - **Agents get their token by themselves:** an SSH key registered under *System → Agent keys* is enough. The

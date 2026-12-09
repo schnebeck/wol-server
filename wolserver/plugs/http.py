@@ -27,7 +27,7 @@ import json
 import os
 import re
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from .base import PlugAuthError, PlugError, PlugUnreachable
 
@@ -101,6 +101,16 @@ class HttpClient:
     def post_json(self, url, payload, user=None, password=None):
         return self._json("POST", url, json.dumps(payload).encode("utf-8"), user, password)
 
+    def fetch(self, method, url, form=None, timeout=None):
+        """Request without authentication for drivers with a login of their own: (status, text). form is sent
+        URL-encoded."""
+        parts = urlsplit(url)
+        path = parts.path + ("?" + parts.query if parts.query else "")
+        data = urlencode(form).encode("ascii") if form is not None else None
+        status, _, body = self._request(parts.netloc, method, path, data, None, None,
+                                        "application/x-www-form-urlencoded", timeout)
+        return status, body.decode("utf-8", "replace")
+
     def _json(self, method, url, data, user, password):
         parts = urlsplit(url)
         path = parts.path + ("?" + parts.query if parts.query else "")
@@ -124,10 +134,10 @@ class HttpClient:
             raise PlugError("Plug answered with error %d%s" % (status, ": %s" % message if message else ""))
         return data
 
-    def _request(self, host, method, path, data, user, password):
+    def _request(self, host, method, path, data, user, password, content_type="application/json", timeout=None):
         headers = {"Accept": "application/json", "Connection": "close"}
         if data is not None:
-            headers["Content-Type"] = "application/json"
+            headers["Content-Type"] = content_type
         if password:
             with self._lock:
                 entry = self._challenges.get(host)
@@ -135,7 +145,7 @@ class HttpClient:
                     entry[1] += 1
                     headers["Authorization"] = digest_response(entry[0], method, path, user, password, entry[1],
                                                                os.urandom(8).hex())
-        conn = http.client.HTTPConnection(host, timeout=self.timeout)
+        conn = http.client.HTTPConnection(host, timeout=timeout or self.timeout)
         try:
             conn.request(method, path, body=data, headers=headers)
             resp = conn.getresponse()
