@@ -565,10 +565,25 @@ cycles used, plug unreachable for 5 minutes.
 | **Plugs** | overview with power, energy, temperature and switching; consumption per hour, day, month and year (see [Wireless plugs](#6-wireless-plugs-plugs-tab)) |
 | **Schedules** | time + weekdays + action (for devices and plugs); can be paused with a switch; presets "Weekdays/Weekend/Daily" |
 | **Log** | the last 300 actions with result (manual / schedule) |
-| **System** | Wi-Fi (status, saved networks, add, hotspot password), hostname, time, CPU temperature, Wi-Fi signal, VPN status, interfaces, allowed networks, SSH key, password |
+| **System** | Wi-Fi (status, saved networks, add, hotspot password), hostname, time, CPU temperature, Wi-Fi signal, VPN status, interfaces, allowed networks, SSH key, API tokens, mail for notifications, password |
 
 The online status is only polled while the page is open and visible (every 10 s). If nobody is using the GUI,
 the Pi sleeps until the next schedule minute.
+
+### Notifications by mail
+
+A device that should sleep but stays on costs power without anyone noticing: a forgotten stay-awake switch, a job
+that hangs. In the device dialog, *Notify → Mail when on for longer than* sets a limit in hours (0 = off; the
+device needs a host or IP address). The WOL-Server then pings it once a minute. The time starts with the first
+answer and ends after three checks in a row without one, so a lost ping does not reset it. Once the time reaches
+the limit, the card shows "On for … without a break", the log gets an entry and a mail goes out, once per time on.
+The mail names the open requests on the device; without any, something on the device itself keeps it awake.
+
+The mail server is set up under *System → Mail for notifications*: SMTP server, STARTTLS, SSL/TLS or unencrypted,
+user, password, recipient and optionally a sender. The password stays in `mail.json` (mode 0600) in the data
+directory and is not shown again. *Send test mail* checks the settings at once. A notification that cannot be sent
+is tried again twice, 5 minutes apart, and then noted in the log. The mails are written in the language of the GUI
+that saved the settings.
 
 ### Command line on the Pi
 
@@ -857,6 +872,8 @@ GET/PUT /api/plugs/<id>/power-on-state {state}                      POST /api/pl
 GET    /api/plugs/<id>/security     POST /api/plugs/<id>/security {password, disable}
 PUT    /api/devices/<id>/plug {plug_id, wake_method, cut_after_sleep}
 GET    /api/energy?period=<hour|day|month|year>&date=YYYY-MM-DD     GET/PUT /api/energy/settings {price_kwh, currency}
+GET    /api/mail                    PUT  /api/mail {host, port, security, user, password, recipient, sender, lang}
+DELETE /api/mail                    POST /api/mail/test
 ```
 
 ## Changes

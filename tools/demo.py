@@ -432,6 +432,36 @@ app.plugs.set_settings({"price_kwh": 0.32, "currency": "€"})
 # Two clients hold the NAS through the API (requests): a backup with heartbeats and a long job until released
 app.requests.create(app.store.get("devices", device_ids["NAS"]), "laptop-backup", ttl=900, source="API: laptop")
 app.requests.create(app.store.get("devices", device_ids["NAS"]), "photo-index", ttl=0, source="API: media-pi")
+# The NAS has been on for longer than its limit of 12 h; mails go to an invented address and are only logged
+app.store.update("devices", device_ids["NAS"], dict(app.store.get("devices", device_ids["NAS"]), on_alert_hours=12))
+app.ontime.online = lambda device: True
+app.ontime._on[device_ids["NAS"]] = {"start": time.monotonic() - 14.3 * 3600, "misses": 0, "alerted": True,
+                                     "limit": 12}
+
+
+class DemoSmtp:
+    def __init__(self, host, port, timeout=None, context=None):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def starttls(self, context=None):
+        pass
+
+    def login(self, user, password):
+        pass
+
+    def send_message(self, msg):
+        print("Demo mail to %s: %s" % (msg["To"], msg["Subject"]))
+
+
+app.mailer.smtp = app.mailer.smtp_ssl = DemoSmtp
+app.mailer.configure({"host": "smtp.example.org", "security": "starttls", "user": "wol@example.org",
+                      "password": "demo", "recipient": "admin@example.org"})
 
 
 def seed_energy(days=90):

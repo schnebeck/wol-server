@@ -441,6 +441,8 @@ table.energy-table td:first-child { white-space: nowrap; }
 .iface { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 10px; font-size: 0.88rem; }
 .iface .tag { margin: 0; text-align: center; }
 .iface a { color: var(--text); text-decoration: none; border-bottom: 1px dashed var(--border-strong); }
+.mail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mail-actions .btn.danger { margin-left: auto; }
 .web-link { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
 .web-link:hover { text-decoration-color: currentColor; }
 .iface a:hover { border-bottom-color: var(--text); }

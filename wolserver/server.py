@@ -31,9 +31,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import __version__, dnsclient, models, netinfo, plugs, power, wifi, wol
+from . import __version__, dnsclient, mailtext, models, netinfo, plugs, power, wifi, wol
 from .devrequests import DeviceRequests, RequestError
 from .hold import DeviceHolds
+from .mailer import MailError, Mailer
+from .ontime import OnTimeWatch
 from .watchdog import HangWatch
 from .auth import ApiTokens, Auth, LoginLimiter
 from .scheduler import Scheduler, next_run
@@ -200,6 +202,9 @@ class App:
                                online=self._answers, live=self._plug_status, cycle=self._hang_cycle,
                                on_event=self.store.add_event,
                                wake=lambda device, source: self.run_action(device, "wake", source))
+        self.mailer = Mailer(data_dir, on_event=self.store.add_event)
+        self.ontime = OnTimeWatch(os.path.join(data_dir, "ontime.json"), devices=lambda: self.store.list("devices"),
+                                  online=self._answers, notify=self._notify_on_time, on_event=self.store.add_event)
         self._conflicts = {}  # device id -> {key: {message, since, logged}}: contradictions in the shown state
         self._waking = {}  # device id -> time.monotonic() of a wake the device has not answered yet
         self._waking_lock = threading.Lock()
@@ -292,6 +297,10 @@ class App:
             R("POST", r"/api/plugs/(?P<item_id>\w+)/restart", self.api_plug_restart),
             R("GET", r"/api/energy", self.api_energy),
             R("GET", r"/api/energy/settings", self.api_energy_settings),
+            R("GET", r"/api/mail", self.api_mail),
+            R("PUT", r"/api/mail", self.api_mail_save),
+            R("DELETE", r"/api/mail", self.api_mail_remove),
+            R("POST", r"/api/mail/test", self.api_mail_test),
             R("PUT", r"/api/energy/settings", self.api_energy_settings),
         ]
         self._net_logged = self._read_net_logged()
@@ -320,8 +329,12 @@ class App:
         self.requests.start()
         self.holds.start()
         self.hangs.start()
+        self.mailer.start()
+        self.ontime.start()
 
     def stop(self):
+        self.ontime.stop()
+        self.mailer.stop()
         self.hangs.stop()
         self.holds.stop()
         self.requests.stop()
@@ -871,9 +884,10 @@ class App:
         requests = self.requests.snapshot([d["id"] for d in devices])
         holds = {d["id"]: h for d in devices if (h := self.holds.state(d["id"]))}
         hangs = {d["id"]: h for d in devices if (h := self.hangs.state(d["id"]))}
+        ontime = {d["id"]: o for d in devices if (o := self.ontime.state(d["id"]))}
         conflicts = self._check_conflicts(devices, status, power_, requests)
         return 200, {"status": status, "power": power_, "requests": requests, "holds": holds, "hangs": hangs,
-                     "conflicts": conflicts, "checked": time.time()}
+                     "ontime": ontime, "conflicts": conflicts, "checked": time.time()}
 
     CONFLICT_SECONDS = 30  # a contradiction counts once it lasts this long (ping and power are not read at once)
     BOOT_SECONDS = 300  # a freshly requested device may take this long to answer
@@ -1322,6 +1336,39 @@ class App:
         if req.body:
             self._plug_call(self.plugs.set_settings, req.body)
         return 200, {"settings": self.plugs.settings}
+
+    # -- mail for notifications --
+
+    def api_mail(self, req):
+        return 200, self.mailer.public()
+
+    def api_mail_save(self, req):
+        try:
+            self.mailer.configure(req.body)
+        except MailError as e:
+            raise ApiError(400, str(e)) from None
+        log.info("Mail settings saved by %s", req.client)
+        return 200, self.mailer.public()
+
+    def api_mail_remove(self, req):
+        self.mailer.remove()
+        log.info("Mail settings removed by %s", req.client)
+        return 200, self.mailer.public()
+
+    def api_mail_test(self, req):
+        subject, body = mailtext.test_mail(self.mailer.lang, socket.gethostname())
+        try:
+            self.mailer.send(subject, body)
+        except MailError as e:
+            raise ApiError(502, "Test mail not sent: %s" % e) from None
+        recipient = self.mailer.settings["recipient"]
+        self.store.add_event(device=recipient, action="mail", source="manual", ok=True,
+                             message="Test mail sent to %s" % recipient)
+        return 200, {"message": "Test mail sent to %s" % recipient}
+
+    def _notify_on_time(self, device, since, hours, limit):
+        clients = self.requests.open_clients().get(device["id"], [])
+        return self.mailer.notify(*mailtext.on_too_long(self.mailer.lang, device, since, hours, limit, clients))
 
     def api_plug_power_on_state(self, req, item_id):
         if req.body.get("state") is not None:

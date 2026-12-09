@@ -5,6 +5,13 @@ What changed in which version. The version is also shown in the GUI (*System →
 
 ## Unreleased
 
+- **Mail when a device stays on too long:** a limit per device (*Notify → Mail when on for longer than*, in hours)
+  and the WOL-Server pings the device once a minute. Once it has answered for that long without a break - three
+  missed checks in a row end the time - the card shows it, the log notes it and a mail goes out, once per time on.
+  The mail names the open requests; without any, something on the device itself keeps it awake. The time is
+  counted on the monotonic clock and survives a restart of the service of up to 15 minutes. Mail settings under
+  *System → Mail for notifications* (SMTP with STARTTLS, SSL/TLS or unencrypted), password only in `mail.json`
+  (0600), a test mail, two more attempts 5 minutes apart for a mail that does not go out.
 - **Wake after the power cycle of a hanging device:** 30 s after the hang watch cycled the power, it wakes the
   device, unless it answers by then. A device whose firmware does not switch on when its power comes back stayed off
   until the next wake from somewhere else - in the case seen, five minutes, until the hold sent its next magic packet.

@@ -521,6 +521,54 @@ echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl suspend, /usr/bin/systemctl 
             <pre><code id="token-example"></code></pre>
           </div>
         </div>
+        <div class="panel wide" id="mail-panel">
+          <div class="panel-head">
+            <h3>Mail for notifications</h3>
+          </div>
+          <p class="muted small">For example when a device has been on for longer than its limit (device → Notify). The password stays on the WOL-Server and is not shown again.</p>
+          <p class="small" id="mail-state"></p>
+          <form id="mail-form" class="form-grid" novalidate>
+            <label class="field">
+              <span>SMTP server</span>
+              <input name="host" class="mono" maxlength="253" placeholder="smtp.example.org" spellcheck="false" autocapitalize="off">
+            </label>
+            <label class="field">
+              <span>Connection</span>
+              <select name="security">
+                <option value="starttls">STARTTLS</option>
+                <option value="ssl">SSL/TLS</option>
+                <option value="none">unencrypted</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Port</span>
+              <input name="port" type="number" min="1" max="65535" placeholder="587">
+            </label>
+            <label class="field">
+              <span>User <em class="opt">optional</em></span>
+              <input name="user" maxlength="254" autocomplete="off" spellcheck="false" autocapitalize="off">
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input name="password" type="password" maxlength="256" autocomplete="new-password">
+            </label>
+            <label class="field">
+              <span>Recipient</span>
+              <input name="recipient" type="email" maxlength="254" placeholder="admin@example.org" spellcheck="false">
+            </label>
+            <label class="field">
+              <span>Sender <em class="opt">optional</em></span>
+              <input name="sender" type="email" maxlength="254" spellcheck="false">
+              <small>Empty: the recipient.</small>
+            </label>
+            <p class="form-error span2" hidden></p>
+            <div class="mail-actions span2">
+              <button class="btn primary" type="submit">Save</button>
+              <button class="btn" type="button" id="mail-test">Send test mail</button>
+              <button class="btn danger ghost" type="button" id="mail-remove">Remove</button>
+            </div>
+          </form>
+        </div>
         <div class="panel">
           <h3 id="pw-title">Change password</h3>
           <form id="password-form" class="stack" novalidate>
@@ -679,6 +727,14 @@ echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl suspend, /usr/bin/systemctl 
             <small>Without an answer at running power, without a break. Long enough for the slowest start, e.g. a file system check.</small>
           </label>
         </div>
+      </fieldset>
+      <fieldset class="group">
+        <legend>Notify</legend>
+        <label class="field">
+          <span>Mail when on for longer than</span>
+          <div class="input-unit"><input name="on_alert_hours" type="number" min="0" max="720" step="1" placeholder="0"><span>h</span></div>
+          <small>Without a break, once per time on; 0 = off. Needs a host or IP address above and a mail server under System.</small>
+        </label>
       </fieldset>
       <p class="form-error" hidden></p>
     </div>

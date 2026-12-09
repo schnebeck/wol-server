@@ -583,10 +583,26 @@ Nenn-Schaltspiele verbraucht, Steckdose 5 Minuten nicht erreichbar.
 | **Steckdosen** | Übersicht mit Leistung, Energie, Temperatur und Schalten; Verbrauch pro Stunde, Tag, Monat und Jahr (siehe [Funksteckdosen](#6-funksteckdosen-reiter-steckdosen)) |
 | **Zeitpläne** | Uhrzeit + Wochentage + Aktion (für Rechner und Steckdosen); per Schalter pausierbar; Vorlagen „Werktags/Wochenende/Täglich“ |
 | **Protokoll** | Die letzten 300 Aktionen mit Ergebnis (manuell / Zeitplan) |
-| **System** | WLAN (Status, gespeicherte Netze, hinzufügen, Hotspot-Passwort), Hostname, Uhrzeit, CPU-Temperatur, WLAN-Signal, VPN-Status, Interfaces, erlaubte Netze, SSH-Schlüssel, Passwort |
+| **System** | WLAN (Status, gespeicherte Netze, hinzufügen, Hotspot-Passwort), Hostname, Uhrzeit, CPU-Temperatur, WLAN-Signal, VPN-Status, Interfaces, erlaubte Netze, SSH-Schlüssel, API-Tokens, Mail für Benachrichtigungen, Passwort |
 
 Der Online-Status wird nur abgefragt, solange die Seite offen und sichtbar ist (alle 10 s). Ist niemand auf
 der GUI, schläft der Pi bis zur nächsten Zeitplan-Minute.
+
+### Benachrichtigung per Mail
+
+Ein Rechner, der schlafen sollte, aber an bleibt, kostet unbemerkt Strom: ein vergessener Wach-Schalter, ein
+hängender Job. Im Gerätedialog setzt *Benachrichtigen → Mail, wenn länger an als* eine Grenze in Stunden (0 = aus;
+das Gerät braucht einen Host oder eine IP-Adresse). Der WOL-Server pingt es dann einmal pro Minute. Die Zeit
+beginnt mit der ersten Antwort und endet nach drei Prüfungen ohne Antwort hintereinander, ein verlorener Ping setzt
+sie also nicht zurück. Erreicht sie die Grenze, zeigt die Karte „Seit … ohne Unterbrechung an“, das Protokoll
+bekommt einen Eintrag, und eine Mail geht hinaus, einmal pro Einschaltphase. Die Mail nennt die offenen
+Anforderungen auf dem Gerät; gibt es keine, hält etwas auf dem Gerät selbst es wach.
+
+Der Mailserver wird unter *System → Mail für Benachrichtigungen* eingerichtet: SMTP-Server, STARTTLS, SSL/TLS oder
+unverschlüsselt, Benutzer, Passwort, Empfänger und optional ein Absender. Das Passwort bleibt in `mail.json`
+(Modus 0600) im Datenverzeichnis und wird nicht wieder angezeigt. *Testmail senden* prüft die Einstellungen sofort.
+Eine Benachrichtigung, die nicht hinausgeht, wird noch zweimal im Abstand von 5 Minuten versucht und dann im
+Protokoll vermerkt. Die Mails sind in der Sprache der GUI geschrieben, mit der die Einstellungen gespeichert wurden.
 
 ### Kommandozeile auf dem Pi
 
@@ -884,6 +900,8 @@ GET/PUT /api/plugs/<id>/power-on-state {state}                      POST /api/pl
 GET    /api/plugs/<id>/security     POST /api/plugs/<id>/security {password, disable}
 PUT    /api/devices/<id>/plug {plug_id, wake_method, cut_after_sleep}
 GET    /api/energy?period=<hour|day|month|year>&date=YYYY-MM-DD     GET/PUT /api/energy/settings {price_kwh, currency}
+GET    /api/mail                    PUT  /api/mail {host, port, security, user, password, recipient, sender, lang}
+DELETE /api/mail                    POST /api/mail/test
 ```
 
 ## Änderungen

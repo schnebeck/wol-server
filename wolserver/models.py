@@ -113,6 +113,9 @@ def validate_device(data):
     if not isinstance(body, str) or len(body) > 2000:
         raise ValidationError("HTTP body is invalid or too long")
     dev["http_body"] = body
+    dev["on_alert_hours"] = _int(data, "on_alert_hours", 0, 0, 720, "Notify after")
+    if dev["on_alert_hours"] and not dev["host"]:
+        raise ValidationError("Notify after needs a host or IP address: it watches the ping")
 
     if method == "ssh":
         if not dev["host"]:

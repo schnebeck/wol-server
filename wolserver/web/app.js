@@ -23,7 +23,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => t(d));
-const ACTIONS = { wake: t("Wake"), sleep: t("Put to sleep"), net: t("Change"), power_on: t("Power on"), power_off: t("Power off"), power_cycle: t("Power cycle"), alert: t("Warning"), secure: t("Secured"), request: t("Request") };
+const ACTIONS = { wake: t("Wake"), sleep: t("Put to sleep"), net: t("Change"), power_on: t("Power on"), power_off: t("Power off"), power_cycle: t("Power cycle"), alert: t("Warning"), secure: t("Secured"), request: t("Request"), mail: t("Mail") };
 const SLEEP_METHODS = { none: "–", ssh: "SSH", http: "HTTP", sol: "Sleep-on-LAN" };
 const STATUS_INTERVAL = 10000;
 const PLUG_INTERVAL = 5000;
@@ -48,6 +48,7 @@ const state = {
   requests: {},
   holds: {},
   hangs: {},
+  ontime: {},
   conflicts: {},
 };
 
@@ -310,6 +311,7 @@ async function refreshStatus() {
     state.requests = data.requests || {};
     state.holds = data.holds || {};
     state.hangs = data.hangs || {};
+    state.ontime = data.ontime || {};
     state.conflicts = data.conflicts || {};
     const online = Object.values(data.status).filter((s) => s === true).length;
     $("#status-line").textContent =
@@ -399,6 +401,7 @@ function deviceCard(d) {
     // What the server found contradictory in the state shown here (also in its log)
     (state.conflicts[d.id] || []).map((message) => el("p", { class: "plug-warn" }, icon("alert"), " ", tr(message))),
     hangLine(d),
+    onTimeLine(d),
     // Wake only what is not online, sleep only what is not known to be off (ping status, not the guess)
     el("div", { class: "card-actions" },
       el("button", {
@@ -426,6 +429,14 @@ function hangLine(d) {
     gave_up: t("Hangs: still no answer after {0} power cycles · automatic restart given up", h.restarts),
   }[h.state];
   return text ? el("p", { class: "plug-warn" }, icon("alert"), " ", text) : null;
+}
+
+// On-time watch (Notify): a device on for longer than its limit, without a break
+function onTimeLine(d) {
+  const o = state.ontime && state.ontime[d.id];
+  if (!o || !o.exceeded) return null;
+  return el("p", { class: "plug-warn" }, icon("alert"), " ",
+    t("On for {0} without a break (limit {1} h)", fmtDuration(o.seconds), o.limit_hours));
 }
 
 // Requests: clients that hold the device through the API (they keep it awake), and a remembered sleep
@@ -666,6 +677,7 @@ async function onDeviceSubmit(event) {
   const data = Object.fromEntries(new FormData(form).entries());
   data.wol_port = Number(data.wol_port) || 9;
   data.ssh_port = Number(data.ssh_port) || 22;
+  data.on_alert_hours = Number(data.on_alert_hours) || 0;
   // Only with SSH: the hold uses the same access (the server refuses it otherwise)
   data.hold = data.sleep_method === "ssh" && form.elements.hold.checked;
   const plugLink = {
@@ -1893,7 +1905,7 @@ async function onPriceSubmit(event) {
 // ---------- System ----------
 
 async function renderSystem() {
-  const [info] = await Promise.all([api("GET", "/api/info"), renderWifi(), renderVpn(), renderTokens()]);
+  const [info] = await Promise.all([api("GET", "/api/info"), renderWifi(), renderVpn(), renderTokens(), renderMail()]);
   state.info = info;
   const rows = [
     [t("Hostname"), info.hostname],
@@ -2306,6 +2318,69 @@ async function onVpnRemove() {
     toast(e.message, "error");
   }
   await renderVpn();
+}
+
+// ---- Mail for notifications ----
+
+let mailPorts = { starttls: 587, ssl: 465, none: 25 };
+
+async function renderMail() {
+  const form = $("#mail-form");
+  try {
+    const mail = await api("GET", "/api/mail");
+    mailPorts = mail.default_ports || mailPorts;
+    form.reset();
+    for (const key of ["host", "user", "recipient", "sender"]) form.elements[key].value = mail[key] || "";
+    form.elements.security.value = mail.security || "starttls";
+    form.elements.port.value = mail.port || "";
+    form.elements.port.placeholder = mailPorts[form.elements.security.value];
+    form.elements.password.placeholder = mail.has_password ? t("unchanged") : "";
+    $("#mail-state").textContent = mail.configured ? t("Mails go to {0}.", mail.recipient) : t("No mail server set up: notifications only in the log.");
+    $("#mail-test").disabled = !mail.configured;
+    $("#mail-remove").hidden = !mail.configured;
+  } catch (e) {
+    $("#mail-state").textContent = e.message;
+  }
+}
+
+async function onMailSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  showError(form, "");
+  const data = Object.fromEntries(new FormData(form).entries());
+  data.port = Number(data.port) || mailPorts[data.security];
+  data.lang = I18N.lang;
+  await busy($("button[type=submit]", form), async () => {
+    try {
+      await api("PUT", "/api/mail", data);
+      toast(t("Mail settings saved"), "success");
+      await renderMail();
+    } catch (e) {
+      showError(form, e.message);
+    }
+  });
+}
+
+async function sendTestMail(event) {
+  await busy(event.currentTarget, async () => {
+    try {
+      const res = await api("POST", "/api/mail/test");
+      toast(tr(res.message), "success");
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  });
+}
+
+async function removeMail() {
+  if (!(await confirmDialog(t("Remove the mail settings?"), t("Notifications then only go into the log."), t("Remove"), true))) return;
+  try {
+    await api("DELETE", "/api/mail");
+    toast(t("Mail settings removed"), "success");
+  } catch (e) {
+    toast(e.message, "error");
+  }
+  await renderMail();
 }
 
 // ---- API tokens ----
@@ -3578,6 +3653,10 @@ function bind() {
   for (const btn of $$("[data-close]")) btn.addEventListener("click", () => btn.closest("dialog").close());
   $("#copy-key").addEventListener("click", copyKey);
   $("#token-form").addEventListener("submit", onTokenSubmit);
+  $("#mail-form").addEventListener("submit", onMailSubmit);
+  $("#mail-form").elements.security.addEventListener("change", (e) => { e.currentTarget.form.elements.port.placeholder = mailPorts[e.currentTarget.value]; });
+  $("#mail-test").addEventListener("click", sendTestMail);
+  $("#mail-remove").addEventListener("click", removeMail);
   $("#token-copy").addEventListener("click", copyToken);
   $("#password-form").addEventListener("submit", onPasswordSubmit);
   $("#wifi-add").addEventListener("click", openWifiDialog);
